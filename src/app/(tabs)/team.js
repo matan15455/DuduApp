@@ -6,6 +6,7 @@ import {
   addDays,
   longDate,
   META,
+  parse,
   relativeDay,
   shortDate,
 } from "../../lib/schedule";
@@ -13,6 +14,7 @@ import { hebrewDate, holiday } from "../../lib/hebrew";
 import { nowAndNext } from "../../lib/team";
 import { Button, Card, Row, s, Screen, T } from "../../components/ui";
 import TeamDay, { PositionLine, time } from "../../components/TeamDay";
+import TeamWeek from "../../components/TeamWeek";
 
 function left(ms) {
   const minutes = Math.max(0, Math.round(ms / 60000));
@@ -97,36 +99,69 @@ function NowCard() {
 export default function Team() {
   const { team, today, data } = useApp();
   const [day, setDay] = useState(today);
+  const [view, setView] = useState("day");
   if (!team) return null;
   const chag = data.showHeb ? holiday(day) : "";
+  const weekStart = addDays(day, -parse(day).getDay());
+  const step = view === "week" ? 7 : 1;
   return (
     <Screen title="צוות">
       <SyncLine />
       <NowCard />
+      <Row>
+        <Button
+          title="יום"
+          selected={view === "day"}
+          style={s.grow}
+          onPress={() => setView("day")}
+        />
+        <Button
+          title="שבוע"
+          selected={view === "week"}
+          style={s.grow}
+          onPress={() => setView("week")}
+        />
+      </Row>
       <Row style={{ gap: 6 }}>
         <Button
           title="‹"
+          accessibilityLabel={view === "week" ? "השבוע הקודם" : "היום הקודם"}
           style={{ width: 48, paddingHorizontal: 0 }}
-          onPress={() => setDay(addDays(day, -1))}
+          onPress={() => setDay(addDays(day, -step))}
         />
         <View style={{ flex: 1, minWidth: 0 }}>
           <T weight="heavy" size={18} style={s.center} numberOfLines={1}>
-            {relativeDay(day, today)} · {shortDate(day)}
+            {view === "week"
+              ? `${shortDate(weekStart)}–${shortDate(addDays(weekStart, 6))}`
+              : `${relativeDay(day, today)} · ${shortDate(day)}`}
           </T>
           <T size={12} muted style={s.center} numberOfLines={1}>
             {data.showHeb
-              ? `${hebrewDate(day)}${chag ? ` · ${chag}` : ""}`
+              ? `${hebrewDate(view === "week" ? weekStart : day)}${view === "day" && chag ? ` · ${chag}` : ""}`
               : longDate(day)}
           </T>
         </View>
         <Button
           title="›"
+          accessibilityLabel={view === "week" ? "השבוע הבא" : "היום הבא"}
           style={{ width: 48, paddingHorizontal: 0 }}
-          onPress={() => setDay(addDays(day, 1))}
+          onPress={() => setDay(addDays(day, step))}
         />
         {day !== today && <Button title="היום" onPress={() => setDay(today)} />}
       </Row>
-      <TeamDay team={team} day={day} />
+      {view === "week" ? (
+        <TeamWeek
+          team={team}
+          start={weekStart}
+          today={today}
+          onPickDay={(d) => {
+            setDay(d);
+            setView("day");
+          }}
+        />
+      ) : (
+        <TeamDay team={team} day={day} />
+      )}
     </Screen>
   );
 }

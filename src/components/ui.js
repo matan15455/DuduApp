@@ -73,12 +73,14 @@ export function Button({
   style = undefined,
   icon = undefined,
   shiftType = undefined,
+  accessibilityLabel = undefined,
 }) {
   const { theme } = useApp();
   const shift = shiftType ? META[shiftType] : null;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected }}
       onPress={onPress}
       disabled={disabled}
