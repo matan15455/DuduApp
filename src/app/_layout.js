@@ -93,6 +93,7 @@ function Navigator() {
         <Stack.Screen name="team-import" />
         <Stack.Screen name="request" />
         <Stack.Screen name="request-new" />
+        <Stack.Screen name="extra" />
         <Stack.Screen
           name="day"
           options={{

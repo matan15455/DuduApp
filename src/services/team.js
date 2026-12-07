@@ -24,6 +24,7 @@ const messages = {
   empty_draft: "אין שינויים בטיוטה.",
   unknown_extra: "המשמרת המיוחדת כבר הוסרה.",
   last_manager: "חייב להישאר לפחות אחראי משמרות פעיל אחד.",
+  bad_hours: "שעות לא תקינות. לכל משמרת צריך שעת התחלה וסיום שונות.",
   nothing_to_request: "אין משמרות בתאריכים שנבחרו.",
   past_date: "אי אפשר לבקש על תאריך שעבר.",
   reason_required: "בחר סיבה.",
@@ -102,6 +103,9 @@ export const registerPushToken = (token, platform) =>
 /** Managers: audit rows, newest first, optionally for one key. */
 export const fetchHistory = (key = null) => call("history", { p_key: key });
 export const fetchEmployeesAdmin = () => call("employees_admin");
+/** Managers: hours for every shift type ({morning: [start, end], ...}). */
+export const saveHours = (hours) =>
+  call("settings_save_hours", { p_hours: hours });
 export const saveEmployee = ({ id = null, name, role, active, aliases }) =>
   call("employee_save", {
     p_id: id,

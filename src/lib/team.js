@@ -225,9 +225,14 @@ export function employeeDay(team, id, day) {
   const work = shifts.length > 0,
     first = shifts[0],
     last = shifts[shifts.length - 1];
-  const start = work ? first.start : "",
-    end = work ? last.end : "";
   const customHours = shifts.some((s) => s.customHours);
+  // Doubles show the hours managers set for them, unless edited per shift.
+  const doubleHours =
+    !customHours &&
+    (type === "morningAfternoon" || type === "afternoonNight") &&
+    team.hours[type];
+  const start = !work ? "" : doubleHours ? doubleHours[0] : first.start,
+    end = !work ? "" : doubleHours ? doubleHours[1] : last.end;
   return {
     day,
     base,
@@ -236,7 +241,7 @@ export function employeeDay(team, id, day) {
     start,
     end,
     hours: work ? `${start}–${end}` : "ללא משמרת",
-    overnight: work && last.overnight,
+    overnight: work && (doubleHours ? end <= start : last.overnight),
     customHours,
     typeChanged: type !== base,
     changed: type !== base || customHours,

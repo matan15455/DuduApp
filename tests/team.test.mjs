@@ -300,3 +300,44 @@ test("custom hours on a position mark the day without changing its type", () => 
   assert.equal(d.typeChanged, false);
   assert.equal(d.hours, "07:00–15:00");
 });
+
+test("a double uses the hours managers set for it, unless edited per shift", () => {
+  const cover = [
+    {
+      date: A,
+      slot: "afternoon",
+      owner: "beni",
+      filledBy: "dudu",
+      reason: "vacation",
+    },
+  ];
+  const hours = {
+    morning: ["06:00", "14:00"],
+    afternoon: ["14:00", "22:00"],
+    night: ["22:00", "06:00"],
+    morningAfternoon: ["06:30", "21:30"],
+  };
+  const set = fixture({ hours, assignments: cover });
+  assert.equal(employeeDay(set, "dudu", A).hours, "06:30–21:30");
+  // Without a double setting, the double spans the two shifts.
+  assert.equal(
+    employeeDay(fixture({ assignments: cover }), "dudu", A).hours,
+    "06:00–22:00",
+  );
+  // A custom-hours shift inside the double wins.
+  const edited = fixture({
+    hours,
+    assignments: [
+      ...cover,
+      {
+        date: A,
+        slot: "morning",
+        owner: "dudu",
+        filledBy: "dudu",
+        start: "07:00",
+        end: "14:00",
+      },
+    ],
+  });
+  assert.equal(employeeDay(edited, "dudu", A).hours, "07:00–22:00");
+});

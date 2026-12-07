@@ -1,14 +1,11 @@
 import React from "react";
-import { Pressable, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../state/AppProvider";
 import { META } from "../lib/schedule";
 import { dayRoster, employeeName, SLOTS } from "../lib/team";
-import { Card, Row, s, T } from "./ui";
-
-const time = (date) =>
-  `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+import { Button, Card, Row, s, T } from "./ui";
 
 /** One position: who fills it, and whether it is regular, covered or missing. */
 export function PositionLine({ team, position, me }) {
@@ -116,8 +113,37 @@ export function SlotCard({ team, slot, positions, me, start, end }) {
 }
 
 export default function TeamDay({ team, day }) {
+  const { addDraft, publish, notify } = useApp();
   const roster = dayRoster(team, day);
   const name = (id) => employeeName(team, id);
+  const removeExtra = (x) => {
+    const op = { kind: "extra.remove", id: x.id };
+    const run = (action, message) =>
+      action().then(
+        () => notify(message),
+        (e) => Alert.alert("הפעולה לא בוצעה", e.message),
+      );
+    Alert.alert(
+      "להסיר את המשמרת?",
+      `${name(x.employeeId)} · ${x.start}–${x.end}`,
+      [
+        { text: "ביטול", style: "cancel" },
+        {
+          text: "לטיוטה",
+          onPress: () => run(() => addDraft([op]), "ההסרה נוספה לטיוטה"),
+        },
+        {
+          text: "הסר עכשיו",
+          style: "destructive",
+          onPress: () =>
+            run(
+              () => publish([op], `הוסרה משמרת של ${name(x.employeeId)}`),
+              "המשמרת הוסרה",
+            ),
+        },
+      ],
+    );
+  };
   return (
     <View style={{ gap: 12 }}>
       {SLOTS.map((slot) => (
@@ -133,7 +159,7 @@ export default function TeamDay({ team, day }) {
       ))}
       {roster.extras.length > 0 && (
         <Card>
-          <T weight="bold">משמרות מיוחדות</T>
+          <T weight="bold">משמרות בשעות חריגות</T>
           {roster.extras.map((x) => (
             <Row key={x.id || `${x.employeeId}${x.start}`}>
               <T style={s.grow}>
@@ -143,9 +169,23 @@ export default function TeamDay({ team, day }) {
               <T size={14} muted style={s.numbers}>
                 {x.start}–{x.end}
               </T>
+              {team.manager && x.id && (
+                <Button
+                  title="הסר"
+                  accessibilityLabel={`הסר את המשמרת של ${name(x.employeeId)}`}
+                  onPress={() => removeExtra(x)}
+                />
+              )}
             </Row>
           ))}
         </Card>
+      )}
+      {team.manager && (
+        <Button
+          title="הוסף משמרת בשעות חריגות"
+          icon="clock"
+          onPress={() => router.push({ pathname: "/extra", params: { day } })}
+        />
       )}
       {roster.resting.length > 0 && (
         <Row style={{ paddingHorizontal: 6 }}>
@@ -156,5 +196,3 @@ export default function TeamDay({ team, day }) {
     </View>
   );
 }
-
-export { time };

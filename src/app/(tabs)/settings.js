@@ -15,6 +15,7 @@ import {
   Section,
   T,
 } from "../../components/ui";
+import TeamHours from "../../components/TeamHours";
 export default function Settings() {
   const { data, update, theme, notify, team, teamStatus, refreshTeam } =
       useApp(),
@@ -79,10 +80,13 @@ export default function Settings() {
               onPress={() => router.push("/who")}
             />
           </Card>
+          <Section>שעות המשמרות</Section>
           <T size={14} muted>
-            הסבב והשעות נקבעים לכל הרכב על ידי אחראי המשמרות. אם הסבב שלך לא
-            נכון, פנה לאחראי.
+            {team.manager
+              ? "השעות חלות על כל הצוות. שינוי שעות ליום מסוים נעשה מלוח הצוות."
+              : "השעות והסבב נקבעים על ידי אחראי המשמרות. אם משהו לא נכון, פנה לאחראי."}
           </T>
+          <TeamHours />
         </>
       )}
       {!team && (

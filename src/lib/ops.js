@@ -219,6 +219,8 @@ export function describeAudit(team, a) {
       };
     case "membership":
       return { when: "", text: `שינוי הרכב: ${name(a.key)}` };
+    case "settings":
+      return { when: "", text: "עודכנו שעות המשמרות" };
     default:
       return { when: "", text: a.entity };
   }

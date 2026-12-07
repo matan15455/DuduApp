@@ -503,10 +503,13 @@ test("the last manager cannot be removed", async () => {
 /** Next own shift of an employee from today+offset, as a request item. */
 async function shiftOf(snapshot, id, offset = 2) {
   const team = await snapshot();
-  const today = new Date().toISOString().slice(0, 10);
+  // "Today" as the server sees it (Israel), not UTC.
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jerusalem",
+  }).format(new Date());
   for (let n = offset; n < offset + 20; n++) {
-    const d = new Date(`${today}T12:00:00`);
-    d.setDate(d.getDate() + n);
+    const d = new Date(`${today}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
     const day = d.toISOString().slice(0, 10);
     const p = positions(team, day).find((x) => x.owner === id);
     if (p)
@@ -720,4 +723,47 @@ test("requests are limited to your own shifts and future dates", async () => {
     submit(rpc, "absence", [own], { reason: "" }),
     /reason_required/,
   );
+});
+
+const HOURS = {
+  morning: ["07:00", "15:00"],
+  afternoon: ["15:00", "23:00"],
+  night: ["23:00", "07:00"],
+  morningAfternoon: ["07:00", "23:00"],
+  afternoonNight: ["15:00", "07:00"],
+  special: ["10:00", "18:00"],
+};
+
+test("managers set the hours of every shift type; everyone sees them", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  assert.deepEqual((await snapshot()).hours.special, ["11:00", "19:00"]);
+  await rejects(
+    rpc("select public.settings_save_hours($1)", [JSON.stringify(HOURS)]),
+    /forbidden/,
+  );
+
+  await as("צביקה");
+  await rpc("select public.settings_save_hours($1)", [JSON.stringify(HOURS)]);
+  await as("דודו");
+  const team = await snapshot();
+  assert.deepEqual(team.hours, HOURS);
+  assert.equal(Number(team.version), 1);
+  assert.equal(
+    employeeDay(team, ids["דודו"], "2026-12-06").hours,
+    "07:00–15:00",
+  );
+});
+
+test("hours must cover every type with valid, distinct times", async () => {
+  const { as, rpc } = await setup();
+  await as("עומרי");
+  const bad = (h) =>
+    rpc("select public.settings_save_hours($1)", [JSON.stringify(h)]);
+  const { special, ...missing } = HOURS;
+  await rejects(bad(missing), /bad_hours/);
+  await rejects(bad({ ...HOURS, extra: ["01:00", "02:00"] }), /bad_hours/);
+  await rejects(bad({ ...HOURS, night: ["23:00", "23:00"] }), /bad_hours/);
+  await rejects(bad({ ...HOURS, night: ["24:00", "07:00"] }), /hhmm/);
+  await rejects(bad({ ...HOURS, night: ["23:00"] }), /bad_hours/);
 });

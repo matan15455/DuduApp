@@ -5,24 +5,15 @@ import { useApp } from "../../state/AppProvider";
 import {
   addDays,
   longDate,
-  META,
   parse,
   relativeDay,
   shortDate,
 } from "../../lib/schedule";
 import { hebrewDate, holiday } from "../../lib/hebrew";
-import { nowAndNext } from "../../lib/team";
 import { Button, Card, Row, s, Screen, T } from "../../components/ui";
-import TeamDay, { PositionLine, time } from "../../components/TeamDay";
+import TeamDay from "../../components/TeamDay";
 import TeamWeek from "../../components/TeamWeek";
 import InboxBell from "../../components/InboxBell";
-
-function left(ms) {
-  const minutes = Math.max(0, Math.round(ms / 60000));
-  const h = Math.floor(minutes / 60),
-    m = minutes % 60;
-  return h ? `${h}:${String(m).padStart(2, "0")} שעות` : `${m} דקות`;
-}
 
 function SyncLine() {
   const { teamStatus, data, refreshTeam, theme, now } = useApp();
@@ -50,53 +41,6 @@ function SyncLine() {
   );
 }
 
-function NowCard() {
-  const { team, now, today, theme } = useApp();
-  const { current, next } = nowAndNext(team, now);
-  return (
-    <Card style={{ gap: 10 }}>
-      <T size={13} weight="bold" muted>
-        עכשיו
-      </T>
-      {current.length ? (
-        current.map((g) => (
-          <View key={`${g.day}${g.slot}`} style={{ gap: 6 }}>
-            <Row>
-              <Feather name={META[g.slot].icon} size={18} />
-              <T weight="heavy" size={18} style={s.grow}>
-                {META[g.slot].label}
-              </T>
-              <T size={14} muted>
-                נותרו {left(g.endAt.getTime() - now.getTime())}
-              </T>
-            </Row>
-            {g.positions.map((p) => (
-              <PositionLine key={p.key} team={team} position={p} me={team.me} />
-            ))}
-          </View>
-        ))
-      ) : (
-        <T muted>אין משמרת פעילה כרגע</T>
-      )}
-      {next && (
-        <View style={[s.line, { gap: 6, borderTopColor: theme.line }]}>
-          <Row>
-            <T size={13} weight="bold" muted style={s.grow}>
-              הבאה · {META[next.slot].label}
-            </T>
-            <T size={13} muted>
-              {relativeDay(next.day, today)} {time(next.startAt)}
-            </T>
-          </Row>
-          {next.positions.map((p) => (
-            <PositionLine key={p.key} team={team} position={p} me={team.me} />
-          ))}
-        </View>
-      )}
-    </Card>
-  );
-}
-
 export default function Team() {
   const { team, today, data } = useApp();
   const [day, setDay] = useState(today);
@@ -108,7 +52,6 @@ export default function Team() {
   return (
     <Screen title="צוות" action={<InboxBell />}>
       <SyncLine />
-      <NowCard />
       <Row>
         <Button
           title="יום"
