@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { employeeDay } from "../src/lib/team.js";
+import { employeeDay, positions } from "../src/lib/team.js";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 // All migrations in order, as Supabase applies them.
@@ -495,5 +495,229 @@ test("the last manager cannot be removed", async () => {
       ids["עומרי"],
     ]),
     /last_manager/,
+  );
+});
+
+// Requests --------------------------------------------------------------
+
+/** Next own shift of an employee from today+offset, as a request item. */
+async function shiftOf(snapshot, id, offset = 2) {
+  const team = await snapshot();
+  const today = new Date().toISOString().slice(0, 10);
+  for (let n = offset; n < offset + 20; n++) {
+    const d = new Date(`${today}T12:00:00`);
+    d.setDate(d.getDate() + n);
+    const day = d.toISOString().slice(0, 10);
+    const p = positions(team, day).find((x) => x.owner === id);
+    if (p)
+      return { date: day, slot: p.slot, owner: id, needsCover: p.needsCover };
+  }
+  throw new Error("no shift");
+}
+const submit = (
+  rpc,
+  kind,
+  items,
+  { partner = null, reason = "", from, to } = {},
+) =>
+  rpc("select public.submit_request($1, $2, $3, $4, $5, $6) as id", [
+    kind,
+    from || items[0].date,
+    to || items[items.length - 1].date,
+    JSON.stringify(items),
+    partner,
+    reason,
+  ]).then((r) => r.id);
+const requests = async (rpc) =>
+  (await rpc("select public.requests_snapshot() as r")).r;
+/** The current user's pending offer on a request. */
+const offerFor = async (rpc, requestId, candidate) =>
+  (await requests(rpc)).mine
+    .find((r) => r.id === requestId)
+    .items.flatMap((i) => i.offers)
+    .find((o) => o.status === "pending" && o.candidate === candidate);
+
+test("absence: backup must agree before a manager can approve", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  const item = await shiftOf(snapshot, ids["דודו"]);
+  const id = await submit(rpc, "absence", [{ ...item, backup: ids["אלעד"] }], {
+    reason: "vacation",
+  });
+
+  await as("עומרי");
+  assert.equal((await inbox(rpc)).items[0].title, "בקשה חדשה: דודו");
+  await rejects(
+    rpc("select public.approve_request($1)", [id]),
+    /missing_backup/,
+  );
+
+  await as("אלעד");
+  const offer = await offerFor(rpc, id, ids["אלעד"]);
+  assert.equal((await inbox(rpc)).items[0].kind, "offer");
+  await rpc("select public.respond_offer($1, true)", [offer.id]);
+
+  await as("עומרי");
+  await rpc("select public.approve_request($1)", [id]);
+  const team = await snapshot();
+  const a = team.assignments.find(
+    (x) => x.date === item.date && x.owner === ids["דודו"],
+  );
+  assert.equal(a.filledBy, ids["אלעד"]);
+  assert.equal(a.reason, "vacation");
+
+  await as("דודו");
+  assert.equal((await requests(rpc)).mine[0].status, "approved");
+  assert.ok((await inbox(rpc)).items.some((n) => n.title === "הבקשה אושרה"));
+  await as("אלעד");
+  assert.ok((await inbox(rpc)).items.some((n) => n.title === "הגיבוי אושר"));
+});
+
+test("sick report publishes a gap now; the first backup to accept fills it", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("בני");
+  const item = await shiftOf(snapshot, ids["בני"], 0);
+  const id = await submit(rpc, "report", [item], { reason: "sick" });
+  let team = await snapshot();
+  const gap = team.assignments.find((x) => x.owner === ids["בני"]);
+  assert.equal(gap.filledBy, null);
+  assert.equal(gap.reason, "sick");
+
+  await as("צביקה");
+  const alert = (await inbox(rpc)).items.find((n) => n.kind === "report");
+  assert.equal(alert.urgent, true);
+  const req = (await requests(rpc)).open.find((r) => r.id === id);
+  await rpc("select public.offer_backup($1, $2)", [
+    req.items[0].id,
+    [ids["דודו"], ids["נגב"]],
+  ]);
+
+  await as("נגב");
+  await rpc("select public.respond_offer($1, true)", [
+    (await offerFor(rpc, id, ids["נגב"])).id,
+  ]);
+  team = await snapshot();
+  assert.equal(
+    team.assignments.find((x) => x.owner === ids["בני"]).filledBy,
+    ids["נגב"],
+  );
+
+  await as("דודו");
+  const mine = (await requests(rpc)).mine.find((r) => r.id === id);
+  const dudu = mine.items[0].offers.find((o) => o.candidate === ids["דודו"]);
+  assert.equal(dudu.status, "cancelled");
+  await rejects(
+    rpc("select public.respond_offer($1, true)", [dudu.id]),
+    /offer_closed/,
+  );
+});
+
+test("swap: partner consent, then manager approval moves both shifts", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  const mineItem = await shiftOf(snapshot, ids["דודו"]);
+  const theirs = await shiftOf(snapshot, ids["בני"], 6);
+  const [a, b] = [mineItem, theirs].sort((x, y) =>
+    x.date.localeCompare(y.date),
+  );
+  const id = await submit(rpc, "swap", [a, b], { partner: ids["בני"] });
+
+  await as("עומרי");
+  await rejects(
+    rpc("select public.approve_request($1)", [id]),
+    /partner_pending/,
+  );
+
+  await as("בני");
+  await rpc("select public.respond_offer($1, true)", [
+    (await offerFor(rpc, id, ids["בני"])).id,
+  ]);
+  await as("עומרי");
+  await rpc("select public.approve_request($1)", [id]);
+  const team = await snapshot();
+  const by = (owner) => team.assignments.find((x) => x.owner === owner);
+  assert.equal(by(ids["דודו"]).filledBy, ids["בני"]);
+  assert.equal(by(ids["בני"]).filledBy, ids["דודו"]);
+  assert.equal(by(ids["דודו"]).reason, "swap");
+});
+
+test("a declined swap is closed and the requester is told", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  const item = await shiftOf(snapshot, ids["דודו"]);
+  const id = await submit(rpc, "giveaway", [item], { partner: ids["בני"] });
+  await as("בני");
+  await rpc("select public.respond_offer($1, false)", [
+    (await offerFor(rpc, id, ids["בני"])).id,
+  ]);
+  await as("דודו");
+  const r = (await requests(rpc)).mine.find((x) => x.id === id);
+  assert.equal(r.status, "cancelled");
+  assert.equal(r.partnerStatus, "declined");
+  assert.ok((await inbox(rpc)).items.some((n) => n.title === "בני סירב"));
+});
+
+test("own requests need the other manager, or an explicit self-approval", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("צביקה");
+  const item = await shiftOf(snapshot, ids["צביקה"]);
+  assert.equal(item.needsCover, false);
+  const id = await submit(rpc, "absence", [item], { reason: "vacation" });
+  await rejects(rpc("select public.approve_request($1)", [id]), /own_request/);
+  await rpc("select public.approve_request($1, true)", [id]);
+  await as("עומרי");
+  assert.ok(
+    (await inbox(rpc)).items.some((n) => n.title === "צביקה אישר בקשה של עצמו"),
+  );
+  await as("בני");
+  await rejects(rpc("select public.approve_request($1)", [id]), /forbidden/);
+});
+
+test("cancelling an approved absence restores the schedule and tells the backup", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  const item = await shiftOf(snapshot, ids["דודו"]);
+  const id = await submit(rpc, "absence", [{ ...item, backup: ids["נגב"] }], {
+    reason: "vacation",
+  });
+  await as("נגב");
+  await rpc("select public.respond_offer($1, true)", [
+    (await offerFor(rpc, id, ids["נגב"])).id,
+  ]);
+  await as("עומרי");
+  await rpc("select public.approve_request($1)", [id]);
+
+  await as("דודו");
+  const cancel = (await rpc("select public.cancel_request($1) as c", [id])).c;
+  assert.notEqual(cancel, id);
+  await as("עומרי");
+  await rpc("select public.approve_request($1)", [cancel]);
+  assert.equal((await snapshot()).assignments.length, 0);
+  await as("נגב");
+  assert.ok((await inbox(rpc)).items.some((n) => n.title === "הגיבוי בוטל"));
+  await as("דודו");
+  const r = (await requests(rpc)).mine.find((x) => x.id === id);
+  assert.equal(r.status, "cancelled");
+});
+
+test("requests are limited to your own shifts and future dates", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  const beni = await shiftOf(snapshot, ids["בני"]);
+  await rejects(
+    submit(rpc, "absence", [beni], { reason: "vacation" }),
+    /forbidden_item/,
+  );
+  const own = await shiftOf(snapshot, ids["דודו"]);
+  await rejects(
+    submit(rpc, "absence", [{ ...own, date: "2020-01-01" }], {
+      reason: "vacation",
+      from: "2020-01-01",
+    }),
+    /past_date/,
+  );
+  await rejects(
+    submit(rpc, "absence", [own], { reason: "" }),
+    /reason_required/,
   );
 });

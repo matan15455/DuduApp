@@ -6,24 +6,35 @@ import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../../state/AppProvider";
 import { T } from "../../components/ui";
 import { attentionCount } from "../../lib/ops";
+import { waitingForMe } from "../../lib/requests";
 const tabs = {
   index: ["לוח", "calendar"],
   team: ["צוות", "users"],
+  requests: ["בקשות", "inbox"],
   manage: ["ניהול", "clipboard"],
   check: ["האם אני פנוי", "search"],
   share: ["שיתוף", "share"],
   settings: ["הגדרות", "settings"],
 };
 function TabBar({ state, emitter, navigateToTab }) {
-  const { theme, team, draft, today } = useApp(),
+  const { theme, team, draft, requests, today, now } = useApp(),
     insets = useSafeAreaInsets();
-  // Team mode: team tab for all, manage for managers; share moves into the
-  // calendar header to keep the bar at five tabs.
+  // Team mode: team, requests and (managers) manage tabs; "am I free" and
+  // share move into the calendar header to keep the bar at five tabs.
   const hidden = (name) =>
-    (name === "team" && !team) ||
+    (["team", "requests"].includes(name) && !team) ||
     (name === "manage" && !team?.manager) ||
-    (name === "share" && !!team);
-  const badge = attentionCount(team, draft, today);
+    (["share", "check"].includes(name) && !!team);
+  const badges = {
+    manage:
+      attentionCount(team, draft, today) +
+      (team?.manager
+        ? (requests?.open || []).filter((r) => r.status === "pending").length
+        : 0),
+    requests: team
+      ? waitingForMe(requests?.mine || [], team.me, now).length
+      : 0,
+  };
   return (
     <View
       style={{
@@ -74,7 +85,7 @@ function TabBar({ state, emitter, navigateToTab }) {
                   size={21}
                   color={active ? theme.accent : theme.muted}
                 />
-                {route.name === "manage" && badge > 0 && (
+                {badges[route.name] > 0 && (
                   <View
                     style={{
                       position: "absolute",
@@ -90,7 +101,7 @@ function TabBar({ state, emitter, navigateToTab }) {
                     }}
                   >
                     <T size={11} weight="bold" style={{ color: "#FFF" }}>
-                      {badge > 99 ? "99+" : badge}
+                      {badges[route.name] > 99 ? "99+" : badges[route.name]}
                     </T>
                   </View>
                 )}
@@ -121,6 +132,7 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="team" />
+      <Tabs.Screen name="requests" />
       <Tabs.Screen name="manage" />
       <Tabs.Screen name="check" />
       <Tabs.Screen name="share" />

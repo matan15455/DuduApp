@@ -24,6 +24,23 @@ const messages = {
   empty_draft: "אין שינויים בטיוטה.",
   unknown_extra: "המשמרת המיוחדת כבר הוסרה.",
   last_manager: "חייב להישאר לפחות אחראי משמרות פעיל אחד.",
+  nothing_to_request: "אין משמרות בתאריכים שנבחרו.",
+  past_date: "אי אפשר לבקש על תאריך שעבר.",
+  reason_required: "בחר סיבה.",
+  partner_required: "בחר עם מי.",
+  forbidden_item: "אפשר לבקש רק על המשמרות שלך.",
+  swap_needs_own_shift: "בהחלפה צריך לבחור גם משמרת שלך.",
+  self_backup: "אי אפשר לגבות את עצמך.",
+  already_covered: "מישהו אחר כבר הסכים לגבות את המשמרת הזו.",
+  offer_closed: "הבקשה כבר לא פתוחה.",
+  offer_expired: "תוקף הבקשה פג.",
+  request_closed: "הבקשה כבר טופלה.",
+  missing_backup: "יש משמרות שעדיין אין להן מגבה שהסכים.",
+  partner_pending: "ממתין לתשובת העובד השני.",
+  own_request: "בקשה שלך מאשר האחראי השני.",
+  cancel_pending: "כבר נשלחה בקשת ביטול.",
+  no_candidates: "בחר לפחות עובד אחד.",
+  unknown_request: "הבקשה לא נמצאה.",
 };
 
 async function call(fn, args) {
@@ -96,8 +113,39 @@ export const saveEmployee = ({ id = null, name, role, active, aliases }) =>
 export const setCrewMember = (employee, crew, from) =>
   call("crew_member_set", { p_employee: employee, p_crew: crew, p_from: from });
 
+/** {version, mine: Request[], open: Request[] (managers)} */
+export const fetchRequests = () => call("requests_snapshot");
+export const submitRequest = ({
+  kind,
+  from,
+  to,
+  items,
+  partner = null,
+  reason = "",
+  note = "",
+}) =>
+  call("submit_request", {
+    p_kind: kind,
+    p_from: from,
+    p_to: to,
+    p_items: items,
+    p_partner: partner,
+    p_reason: reason,
+    p_note: note,
+  });
+export const offerBackup = (item, candidates) =>
+  call("offer_backup", { p_item: item, p_candidates: candidates });
+export const respondOffer = (offer, accept) =>
+  call("respond_offer", { p_offer: offer, p_accept: accept });
+export const approveRequest = (id, self = false, note = "") =>
+  call("approve_request", { p_id: id, p_self: self, p_note: note });
+export const rejectRequest = (id, note = "") =>
+  call("reject_request", { p_id: id, p_note: note });
+export const cancelRequest = (id, note = "") =>
+  call("cancel_request", { p_id: id, p_note: note });
+
 /**
- * Calls onChange({version, draftVersion}) whenever anyone publishes or edits
+ * Calls onChange({version, draftVersion, requestsVersion}) whenever anyone publishes or edits
  * the draft. Returns an unsubscribe.
  */
 export function watchVersion(onChange) {
@@ -111,6 +159,7 @@ export function watchVersion(onChange) {
         onChange({
           version: Number(payload.new.version),
           draftVersion: Number(payload.new.draft_version),
+          requestsVersion: Number(payload.new.requests_version),
         }),
     )
     .subscribe();

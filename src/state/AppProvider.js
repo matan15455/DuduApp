@@ -19,6 +19,7 @@ import {
   claimEmployee,
   fetchDraft,
   fetchInbox,
+  fetchRequests,
   fetchSnapshot,
   markRead,
   publishChanges,
@@ -40,6 +41,9 @@ export function AppProvider({ children }) {
   const [teamStatus, setTeamStatus] = useState("idle");
   // Managers only: the shared draft {version, ops}.
   const [draft, setDraft] = useState(null);
+  // {version, mine, open} — requests involving me (open: all, for managers).
+  const [requests, setRequests] = useState(null);
+  const requestsRef = useRef(null);
   const current = useRef(data),
     draftRef = useRef(null),
     system = useColorScheme();
@@ -143,6 +147,28 @@ export function AppProvider({ children }) {
     await markRead(ids);
     await refreshInbox();
   }
+  function refreshRequests() {
+    if (!current.current.team?.me) return Promise.resolve();
+    return fetchRequests().then(
+      (next) => {
+        requestsRef.current = next;
+        setRequests(next);
+      },
+      () => {},
+    );
+  }
+  /**
+   * Runs a request action (submit, answer, approve…), then refreshes what it
+   * can change: requests, notifications, and the schedule (approvals and
+   * sickness reports publish).
+   */
+  async function requestAction(action) {
+    try {
+      return await action();
+    } finally {
+      await Promise.all([refreshRequests(), refreshTeam()]);
+    }
+  }
   function refreshDraft() {
     if (!current.current.team?.manager) return Promise.resolve();
     return fetchDraft().then(
@@ -181,15 +207,23 @@ export function AppProvider({ children }) {
     if (!ready || !me) return;
     refreshTeam();
     refreshDraft();
+    refreshRequests();
     registerForPush().catch(() => {});
-    const unwatch = watchVersion(({ version, draftVersion }) => {
-      if (version !== current.current.team?.version) refreshTeam();
-      if (draftVersion !== draftRef.current?.version) refreshDraft();
-    });
-    // A push arriving while the app is open means something changed.
-    const received = Notifications.addNotificationReceivedListener(() =>
-      refreshTeam(),
+    const unwatch = watchVersion(
+      ({ version, draftVersion, requestsVersion }) => {
+        if (version !== current.current.team?.version) refreshTeam();
+        if (draftVersion !== draftRef.current?.version) refreshDraft();
+        if (requestsVersion !== requestsRef.current?.version) {
+          refreshRequests();
+          refreshInbox();
+        }
+      },
     );
+    // A push arriving while the app is open means something changed.
+    const received = Notifications.addNotificationReceivedListener(() => {
+      refreshTeam();
+      refreshRequests();
+    });
     return () => {
       unwatch();
       received.remove();
@@ -205,6 +239,7 @@ export function AppProvider({ children }) {
       if (state !== "active") return;
       tick();
       refreshTeam();
+      refreshRequests();
       if (current.current.configured) {
         try {
           syncWidgets(current.current);
@@ -253,6 +288,9 @@ export function AppProvider({ children }) {
         publish,
         draft: manager ? draft : null,
         inbox: me ? inbox : null,
+        requests: me ? requests : null,
+        refreshRequests,
+        requestAction,
         readInbox,
         addDraft,
         removeDraft,

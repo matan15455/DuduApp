@@ -69,16 +69,26 @@ export default function Calendar() {
           style={{ paddingHorizontal: 12, paddingTop: 8, gap: 8 }}
         >
           <Row style={{ flexShrink: 0, zIndex: 2 }}>
-            {/* Personal import writes local overrides; the team import
-                (managers, into the draft) replaces it in phase 2. */}
+            {/* Personal import writes local overrides; managers import the
+                team schedule from the manage tab instead. */}
             {team ? (
-              // In team mode the share tab is hidden; it opens from here.
-              <Button
-                title="שיתוף"
-                icon="share"
-                style={{ minWidth: 96, flexShrink: 0 }}
-                onPress={() => router.navigate("/share")}
-              />
+              // In team mode these tabs are hidden; they open from here.
+              <>
+                <Button
+                  title=""
+                  icon="search"
+                  accessibilityLabel="האם אני פנוי"
+                  style={{ width: 48, paddingHorizontal: 0, flexShrink: 0 }}
+                  onPress={() => router.navigate("/check")}
+                />
+                <Button
+                  title=""
+                  icon="share"
+                  accessibilityLabel="שיתוף"
+                  style={{ width: 48, paddingHorizontal: 0, flexShrink: 0 }}
+                  onPress={() => router.navigate("/share")}
+                />
+              </>
             ) : (
               <Button
                 title="ייבוא"

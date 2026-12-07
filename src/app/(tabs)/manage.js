@@ -9,10 +9,16 @@ import { employeeName, vacancies } from "../../lib/team";
 import { applyOps, ATTENTION_DAYS } from "../../lib/ops";
 import { Button, Card, Row, s, Screen, Section, T } from "../../components/ui";
 import InboxBell from "../../components/InboxBell";
+import RequestCard from "../../components/RequestCard";
 
 export default function Manage() {
-  const { team, draft, today, theme } = useApp();
+  const { team, draft, requests, today, theme } = useApp();
   if (!team?.manager) return null;
+  // Pending requests first; recent sickness reports stay visible for cover.
+  const openRequests = [...(requests?.open || [])].sort(
+    (a, b) =>
+      (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1),
+  );
   const items = draft?.ops || [];
   const until = addDays(today, ATTENTION_DAYS);
   const gaps = vacancies(team, today, until);
@@ -46,6 +52,20 @@ export default function Manage() {
           )}
         </Card>
       </Pressable>
+      {openRequests.length > 0 && (
+        <Section>בקשות ודיווחים ({openRequests.length})</Section>
+      )}
+      {openRequests.map((r) => (
+        <RequestCard
+          key={r.id}
+          team={team}
+          request={r}
+          showRequester
+          onPress={() =>
+            router.push({ pathname: "/request", params: { id: r.id } })
+          }
+        />
+      ))}
       <Section>
         חוסרים ב־{ATTENTION_DAYS} הימים הקרובים ({gaps.length})
       </Section>
