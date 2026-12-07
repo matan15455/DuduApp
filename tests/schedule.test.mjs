@@ -65,9 +65,9 @@ test("share reflects actual hours and leave, with no personal notes or original 
   const data = fixture();
   data.overrides["2026-09-24"] = { start: "23:00", end: "07:00", note: "סוד" };
   data.overrides["2026-09-25"] = { type: "taken" };
-  const text = shareText(data, "2026-09-24", "2026-09-25");
+  const text = shareText(data, "2026-09-24", "2026-09-25", true);
   assert.match(text, /23:00–07:00/);
-  assert.match(text, /חופש שנלקח/);
+  assert.match(text, /25\.9 — חופש$/);
   assert.doesNotMatch(text, /סוד|22:00/);
   assert.doesNotMatch(
     shareText(data, "2026-09-24", "2026-09-25", false),

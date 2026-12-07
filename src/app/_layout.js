@@ -57,6 +57,8 @@ function Navigator() {
     <View style={{ flex: 1, direction: "ltr", backgroundColor: theme.bg }}>
       <StatusBar style={theme.dark ? "light" : "dark"} />
       <Stack
+        // expo-router 58 types mark the optional navigator id as required.
+        id={undefined}
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: theme.bg },
@@ -75,7 +77,6 @@ function Navigator() {
         />
         <Stack.Screen name="widgets" />
         <Stack.Screen name="import" />
-        <Stack.Screen name="salary" />
       </Stack>
       {!!toast && (
         <View

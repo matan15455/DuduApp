@@ -77,6 +77,8 @@ export default function TabLayout() {
   if (!data.configured) return <Redirect href="/onboarding" />;
   return (
     <Tabs
+      // expo-router 58 types mark the optional navigator id as required.
+      id={undefined}
       tabBar={(props) => <TabBar {...props} />}
       screenOptions={{ headerShown: false }}
     >
