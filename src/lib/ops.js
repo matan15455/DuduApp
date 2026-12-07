@@ -1,7 +1,7 @@
 // Schedule change operations: built by the manager UI, previewed locally on
 // top of the official schedule, and applied on the server by _apply_op().
 import { addDays, DOW, META, parse, shortDate } from "./schedule.js";
-import { employeeName, positionKey, vacancies } from "./team.js";
+import { dayRoster, employeeName, positionKey, vacancies } from "./team.js";
 
 /** How far ahead the manager screen looks for gaps. */
 export const ATTENTION_DAYS = 30;
@@ -222,4 +222,36 @@ export function describeAudit(team, a) {
     default:
       return { when: "", text: a.entity };
   }
+}
+
+/**
+ * The team schedule as text to share (e.g. to the team's group chat).
+ * Who covers whom and gaps are shown; absence reasons are not.
+ */
+export function teamShareText(team, from, to) {
+  if (to < from) return "";
+  const name = (id) => employeeName(team, id);
+  const days = [];
+  for (let day = from; day <= to && days.length < 62; day = addDays(day, 1)) {
+    const roster = dayRoster(team, day);
+    const lines = [`${DOW[parse(day).getDay()]} ${shortDate(day)}`];
+    for (const slot of ["morning", "afternoon", "night"]) {
+      const who = roster.slots[slot]
+        .filter((p) => p.status !== "absent")
+        .map((p) =>
+          p.status === "vacant"
+            ? `חסר (${name(p.owner)})`
+            : p.status === "covered"
+              ? `${name(p.filledBy)} (במקום ${name(p.owner)})`
+              : name(p.filledBy),
+        );
+      if (who.length) lines.push(`${META[slot].label}: ${who.join(", ")}`);
+    }
+    for (const x of roster.extras)
+      lines.push(`מיוחדת: ${name(x.employeeId)} ${x.start}–${x.end}`);
+    if (roster.resting.length)
+      lines.push(`במנוחה: ${roster.resting.map(name).join(", ")}`);
+    days.push(lines.join("\n"));
+  }
+  return `סידור הצוות: ${shortDate(from)}–${shortDate(to)}\n\n${days.join("\n\n")}`;
 }

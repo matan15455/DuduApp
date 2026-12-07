@@ -4,6 +4,7 @@ import {
   affectedEmployees,
   applyOps,
   describeAudit,
+  teamShareText,
   assignOp,
   describeOp,
   hoursOp,
@@ -138,4 +139,18 @@ test("audit rows describe the new state and what it was before", () => {
     after: null,
   });
   assert.match(reset.text, /חזרה לסידור הרגיל/);
+});
+
+test("team share text lists each shift, cover and gaps without reasons", () => {
+  const t = applyOps(team, [assignOp(duduMorning(), null, "sick")]);
+  const text = teamShareText(t, A, A);
+  assert.match(text, /^סידור הצוות: 6\.12–6\.12/);
+  assert.match(text, /בוקר: חסר \(דודו\)/);
+  assert.doesNotMatch(text, /מחלה/);
+  const covered = teamShareText(
+    applyOps(team, [assignOp(duduMorning(), "beni", "sick")]),
+    A,
+    A,
+  );
+  assert.match(covered, /בוקר: בני \(במקום דודו\)/);
 });

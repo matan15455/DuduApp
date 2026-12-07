@@ -28,9 +28,18 @@ function Navigator() {
   useEffect(() => {
     if (!ready || (!fonts && !fontError)) return;
     const open = (response) => {
-      const day = response?.notification.request.content.data.day;
-      if (typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day))
-        router.push({ pathname: "/day", params: { date: day } });
+      const data = response?.notification.request.content.data || {};
+      // Team notifications about a request open it; others open the day.
+      if (
+        typeof data.request === "string" &&
+        /^[0-9a-f-]{36}$/.test(data.request)
+      )
+        router.push({ pathname: "/request", params: { id: data.request } });
+      else if (
+        typeof data.day === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(data.day)
+      )
+        router.push({ pathname: "/day", params: { date: data.day } });
     };
     Notifications.getLastNotificationResponseAsync()
       .then((response) => {

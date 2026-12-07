@@ -48,7 +48,12 @@ export default function Inbox() {
           accessibilityRole="button"
           onPress={() => {
             if (!n.read) readInbox([n.id]).catch(() => {});
-            if (typeof n.data?.day === "string")
+            if (typeof n.data?.request === "string")
+              router.push({
+                pathname: "/request",
+                params: { id: n.data.request },
+              });
+            else if (typeof n.data?.day === "string")
               router.push({ pathname: "/day", params: { date: n.data.day } });
           }}
         >

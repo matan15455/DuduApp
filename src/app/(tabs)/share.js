@@ -19,12 +19,19 @@ import {
   Section,
   T,
 } from "../../components/ui";
+import { teamShareText } from "../../lib/ops";
 export default function ShareScreen() {
-  const { data, today, notify } = useApp(),
+  const { data, today, notify, team } = useApp(),
     [detail, setDetail] = useState(false),
+    [whole, setWhole] = useState(false),
     [from, setFrom] = useState(today),
     [to, setTo] = useState(addDays(today, 6));
-  const text = shareText(data, from, to, detail);
+  const teamText = team && whole;
+  const text = teamText
+    ? rangeDays(from, to).length
+      ? teamShareText(team, from, to)
+      : ""
+    : shareText(data, from, to, detail);
   const days = rangeDays(from, to);
   const previewLines = text.split("\n");
   return (
@@ -63,29 +70,51 @@ export default function ShareScreen() {
       }
       title="שיתוף המשמרות"
     >
+      {team && (
+        <Row>
+          <Button
+            title="המשמרות שלי"
+            selected={!whole}
+            onPress={() => setWhole(false)}
+            style={s.grow}
+          />
+          <Button
+            title="כל הצוות"
+            selected={whole}
+            onPress={() => setWhole(true)}
+            style={s.grow}
+          />
+        </Row>
+      )}
       <Section>טווח</Section>
       <Card>
         <PickerField label="מתאריך" value={from} onChange={setFrom} />
         <PickerField label="עד תאריך" value={to} onChange={setTo} />
       </Card>
-      <Section>רמת פירוט</Section>
-      <Row>
-        <Button
-          title="מפורט · עם שעות"
-          selected={detail}
-          onPress={() => setDetail(true)}
-          style={s.grow}
-        />
-        <Button
-          title="קצר"
-          selected={!detail}
-          onPress={() => setDetail(false)}
-          style={s.grow}
-        />
-      </Row>
+      {!teamText && <Section>רמת פירוט</Section>}
+      {!teamText && (
+        <Row>
+          <Button
+            title="מפורט · עם שעות"
+            selected={detail}
+            onPress={() => setDetail(true)}
+            style={s.grow}
+          />
+          <Button
+            title="קצר"
+            selected={!detail}
+            onPress={() => setDetail(false)}
+            style={s.grow}
+          />
+        </Row>
+      )}
       <Section>תצוגה מקדימה</Section>
       <Card>
-        {text ? (
+        {teamText && text ? (
+          <T selectable style={{ lineHeight: 26 }}>
+            {text}
+          </T>
+        ) : text ? (
           <>
             <T selectable weight="bold">
               {previewLines[0]}
