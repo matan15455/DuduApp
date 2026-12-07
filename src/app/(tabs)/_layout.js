@@ -7,13 +7,16 @@ import { useApp } from "../../state/AppProvider";
 import { T } from "../../components/ui";
 const tabs = {
   index: ["לוח", "calendar"],
+  team: ["צוות", "users"],
   check: ["האם אני פנוי", "search"],
   share: ["שיתוף", "share"],
   settings: ["הגדרות", "settings"],
 };
 function TabBar({ state, emitter, navigateToTab }) {
-  const { theme } = useApp(),
+  const { theme, team } = useApp(),
     insets = useSafeAreaInsets();
+  // The team tab exists only when linked to a team.
+  const hidden = (name) => name === "team" && !team;
   return (
     <View
       style={{
@@ -27,53 +30,58 @@ function TabBar({ state, emitter, navigateToTab }) {
         borderTopWidth: 1,
       }}
     >
-      {state.routes.map((route, index) => {
-        const active = state.index === index,
-          [label, icon] = tabs[route.name];
-        return (
-          <Pressable
-            key={route.key}
-            accessibilityRole="tab"
-            accessibilityLabel={label}
-            accessibilityState={{ selected: active }}
-            onPress={() => {
-              const event = emitter.emit({
-                type: "tabPress",
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!active && !event.defaultPrevented) navigateToTab(route.key);
-            }}
-            style={{
-              flex: 1,
-              alignItems: "center",
-              justifyContent: "center",
-              minHeight: 52,
-              gap: 3,
-              borderRadius: 14,
-              backgroundColor: active ? theme.accentSoft : "transparent",
-            }}
-          >
-            <Feather
-              name={icon}
-              size={21}
-              color={active ? theme.accent : theme.muted}
-            />
-            <T
-              size={12}
-              weight="bold"
-              style={{ color: active ? theme.accent : theme.muted }}
+      {state.routes
+        .filter((route) => !hidden(route.name))
+        .map((route) => {
+          const index = state.routes.indexOf(route);
+          const active = state.index === index,
+            [label, icon] = tabs[route.name];
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                const event = emitter.emit({
+                  type: "tabPress",
+                  target: route.key,
+                  canPreventDefault: true,
+                });
+                if (!active && !event.defaultPrevented)
+                  navigateToTab(route.key);
+              }}
+              style={{
+                flex: 1,
+                alignItems: "center",
+                justifyContent: "center",
+                minHeight: 52,
+                gap: 3,
+                borderRadius: 14,
+                backgroundColor: active ? theme.accentSoft : "transparent",
+              }}
             >
-              {label}
-            </T>
-          </Pressable>
-        );
-      })}
+              <Feather
+                name={icon}
+                size={21}
+                color={active ? theme.accent : theme.muted}
+              />
+              <T
+                size={12}
+                weight="bold"
+                style={{ color: active ? theme.accent : theme.muted }}
+              >
+                {label}
+              </T>
+            </Pressable>
+          );
+        })}
     </View>
   );
 }
 export default function TabLayout() {
-  const { data } = useApp();
+  const { data, teamEnabled, team } = useApp();
+  if (teamEnabled && !team) return <Redirect href="/who" />;
   if (!data.configured) return <Redirect href="/onboarding" />;
   return (
     <Tabs
@@ -83,6 +91,7 @@ export default function TabLayout() {
       screenOptions={{ headerShown: false }}
     >
       <Tabs.Screen name="index" />
+      <Tabs.Screen name="team" />
       <Tabs.Screen name="check" />
       <Tabs.Screen name="share" />
       <Tabs.Screen name="settings" />

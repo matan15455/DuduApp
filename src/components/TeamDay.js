@@ -1,0 +1,136 @@
+import React from "react";
+import { View } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
+import { useApp } from "../state/AppProvider";
+import { META } from "../lib/schedule";
+import { dayRoster, employeeName, SLOTS } from "../lib/team";
+import { Card, Row, s, T } from "./ui";
+
+const time = (date) =>
+  `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+
+/** One position: who fills it, and whether it is regular, covered or missing. */
+export function PositionLine({ team, position, me }) {
+  const { theme } = useApp();
+  const name = (id) => employeeName(team, id);
+  const mine = position.filledBy === me;
+  const status = {
+    regular: null,
+    covered: `מגבה את ${name(position.owner)}`,
+    vacant: `חסר · ${name(position.owner)} נעדר`,
+    absent: "לא בעבודה",
+  }[position.status];
+  const color =
+    position.status === "vacant"
+      ? theme.danger
+      : position.status === "absent"
+        ? theme.muted
+        : theme.ink;
+  return (
+    <Row style={{ gap: 8 }}>
+      <Feather
+        name={
+          position.status === "vacant"
+            ? "alert-triangle"
+            : position.status === "covered"
+              ? "repeat"
+              : position.status === "absent"
+                ? "user-x"
+                : "user"
+        }
+        size={16}
+        color={color}
+      />
+      <T weight="bold" style={{ color }}>
+        {position.status === "vacant" || position.status === "absent"
+          ? name(position.owner)
+          : name(position.filledBy)}
+        {mine ? " (אתה)" : ""}
+      </T>
+      {!!status && (
+        <T size={13} style={[s.grow, { color }]} numberOfLines={1}>
+          {status}
+        </T>
+      )}
+      {position.customHours && position.status !== "vacant" && (
+        <T size={13} muted style={s.numbers}>
+          {position.start}–{position.end}
+        </T>
+      )}
+    </Row>
+  );
+}
+
+export function SlotCard({ team, slot, positions, me, start, end }) {
+  const meta = META[slot];
+  const vacant = positions.some((p) => p.status === "vacant");
+  const { theme } = useApp();
+  return (
+    <Card style={{ gap: 10, borderColor: vacant ? theme.danger : undefined }}>
+      <Row
+        style={{ backgroundColor: meta.vividBg, borderRadius: 12, padding: 8 }}
+      >
+        <Feather name={meta.icon} size={18} color={meta.vividInk} />
+        <T weight="heavy" style={[s.grow, { color: meta.vividInk }]}>
+          {meta.label}
+        </T>
+        {!!start && (
+          <T size={14} style={[s.numbers, { color: meta.vividInk }]}>
+            {start}–{end}
+          </T>
+        )}
+      </Row>
+      {positions.length ? (
+        positions.map((p) => (
+          <PositionLine key={p.key} team={team} position={p} me={me} />
+        ))
+      ) : (
+        <T muted>אין שיבוץ</T>
+      )}
+    </Card>
+  );
+}
+
+export default function TeamDay({ team, day }) {
+  const roster = dayRoster(team, day);
+  const name = (id) => employeeName(team, id);
+  return (
+    <View style={{ gap: 12 }}>
+      {SLOTS.map((slot) => (
+        <SlotCard
+          key={slot}
+          team={team}
+          slot={slot}
+          me={team.me}
+          positions={roster.slots[slot]}
+          start={team.hours[slot][0]}
+          end={team.hours[slot][1]}
+        />
+      ))}
+      {roster.extras.length > 0 && (
+        <Card>
+          <T weight="bold">משמרות מיוחדות</T>
+          {roster.extras.map((x) => (
+            <Row key={x.id || `${x.employeeId}${x.start}`}>
+              <T style={s.grow}>
+                {name(x.employeeId)}
+                {x.note ? ` · ${x.note}` : ""}
+              </T>
+              <T size={14} muted style={s.numbers}>
+                {x.start}–{x.end}
+              </T>
+            </Row>
+          ))}
+        </Card>
+      )}
+      {roster.resting.length > 0 && (
+        <Row style={{ paddingHorizontal: 6 }}>
+          <Feather name="home" size={16} color={META.off.vividBg} />
+          <T muted>במנוחה: {roster.resting.map(name).join(", ")}</T>
+        </Row>
+      )}
+    </View>
+  );
+}
+
+export { time };

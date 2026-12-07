@@ -67,16 +67,31 @@ test("every day each slot has exactly one crew and one crew rests", () => {
   assert.deepEqual(slotOf(team, A, "afternoon"), ["beni"]);
   assert.deepEqual(slotOf(team, A, "night"), ["elad"]);
   assert.deepEqual(dayRoster(team, A).resting, ["omri", "negev"]);
-  assert.deepEqual(slotOf(team, addDays(A, 4), "morning"), ["omri", "negev", "zvika"]);
+  assert.deepEqual(slotOf(team, addDays(A, 4), "morning"), [
+    "omri",
+    "negev",
+    "zvika",
+  ]);
 });
 
 test("fixed pattern skips weekends and holidays and never needs cover", () => {
   const friday = addDays(A, 5);
-  assert.deepEqual(slotOf(fixture(), friday, "morning").includes("zvika"), false);
+  assert.deepEqual(
+    slotOf(fixture(), friday, "morning").includes("zvika"),
+    false,
+  );
   const holiday = fixture({ isHoliday: (d) => d === A });
   assert.equal(slotOf(holiday, A, "morning").includes("zvika"), false);
   const away = fixture({
-    assignments: [{ date: A, slot: "morning", owner: "zvika", filledBy: null, reason: "vacation" }],
+    assignments: [
+      {
+        date: A,
+        slot: "morning",
+        owner: "zvika",
+        filledBy: null,
+        reason: "vacation",
+      },
+    ],
   });
   const p = positions(away, A).find((x) => x.owner === "zvika");
   assert.equal(p.status, "absent");
@@ -86,7 +101,15 @@ test("fixed pattern skips weekends and holidays and never needs cover", () => {
 test("one absent member of a two-person crew is a vacancy even if the other works", () => {
   const day = addDays(A, 4);
   const team = fixture({
-    assignments: [{ date: day, slot: "morning", owner: "negev", filledBy: null, reason: "sick" }],
+    assignments: [
+      {
+        date: day,
+        slot: "morning",
+        owner: "negev",
+        filledBy: null,
+        reason: "sick",
+      },
+    ],
   });
   const v = vacancies(team, day, day);
   assert.equal(v.length, 1);
@@ -97,7 +120,15 @@ test("one absent member of a two-person crew is a vacancy even if the other work
 test("cover shows on both calendars and a double shift uses the combined type", () => {
   // Dudu works morning on A; Beni is afternoon. Dudu covers Beni = double.
   const team = fixture({
-    assignments: [{ date: A, slot: "afternoon", owner: "beni", filledBy: "dudu", reason: "vacation" }],
+    assignments: [
+      {
+        date: A,
+        slot: "afternoon",
+        owner: "beni",
+        filledBy: "dudu",
+        reason: "vacation",
+      },
+    ],
   });
   const dudu = employeeDay(team, "dudu", A);
   assert.equal(dudu.type, "morningAfternoon");
@@ -117,18 +148,26 @@ test("night belongs to its start date and 'now' finds yesterday's night", () => 
   assert.equal(current.length, 1);
   assert.equal(current[0].slot, "night");
   assert.equal(current[0].day, A);
-  assert.deepEqual(current[0].positions.map((p) => p.filledBy), ["elad"]);
+  assert.deepEqual(
+    current[0].positions.map((p) => p.filledBy),
+    ["elad"],
+  );
   assert.equal(next.slot, "morning");
   assert.equal(next.day, addDays(A, 1));
   // 08:00 on a weekday: crew morning and Zvika overlap in the same slot group.
   const morning = nowAndNext(team, new Date(`${A}T08:00:00`)).current[0];
-  assert.deepEqual(morning.positions.map((p) => p.filledBy), ["dudu", "zvika"]);
+  assert.deepEqual(
+    morning.positions.map((p) => p.filledBy),
+    ["dudu", "zvika"],
+  );
   assert.equal(morning.endAt.getHours(), 16);
 });
 
 test("backup candidates rank free before double before short rest and exclude overlaps", () => {
   const team = fixture({
-    assignments: [{ date: A, slot: "night", owner: "elad", filledBy: null, reason: "sick" }],
+    assignments: [
+      { date: A, slot: "night", owner: "elad", filledBy: null, reason: "sick" },
+    ],
   });
   const vacancy = vacancies(team, A, A)[0];
   const ranked = backupCandidates(team, vacancy);
@@ -140,19 +179,30 @@ test("backup candidates rank free before double before short rest and exclude ov
   // next morning at 06:00, so it is still a 16-hour double.
   assert.equal(kind.dudu, "double");
   assert.equal(ranked.at(-1).kind !== "free", true);
-  assert.equal(ranked.some((c) => c.employee.id === "elad"), false);
+  assert.equal(
+    ranked.some((c) => c.employee.id === "elad"),
+    false,
+  );
 });
 
 test("fairness breaks ties by recent backups", () => {
   const prev = addDays(A, -3);
   const team = fixture({
     assignments: [
-      { date: prev, slot: "morning", owner: "beni", filledBy: "omri", reason: "vacation" },
+      {
+        date: prev,
+        slot: "morning",
+        owner: "beni",
+        filledBy: "omri",
+        reason: "vacation",
+      },
       { date: A, slot: "night", owner: "elad", filledBy: null, reason: "sick" },
     ],
   });
   const ranked = backupCandidates(team, vacancies(team, A, A)[0]);
-  const free = ranked.filter((c) => c.kind === "free").map((c) => c.employee.id);
+  const free = ranked
+    .filter((c) => c.kind === "free")
+    .map((c) => c.employee.id);
   assert.ok(free.indexOf("negev") < free.indexOf("omri"));
 });
 
@@ -160,7 +210,13 @@ test("vacation or sickness blocks backup, a swap does not", () => {
   const sick = fixture({
     assignments: [
       { date: A, slot: "night", owner: "elad", filledBy: null, reason: "sick" },
-      { date: A, slot: "morning", owner: "dudu", filledBy: "zvika", reason: "vacation" },
+      {
+        date: A,
+        slot: "morning",
+        owner: "dudu",
+        filledBy: "zvika",
+        reason: "vacation",
+      },
     ],
   });
   const c = backupCandidates(sick, vacancies(sick, A, A)[0]);
@@ -175,7 +231,15 @@ test("absence impact separates natural rest from shifts needing cover", () => {
 
 test("warnings flag 16 hours continuous and night-into-morning rest", () => {
   const team = fixture({
-    assignments: [{ date: A, slot: "afternoon", owner: "beni", filledBy: "dudu", reason: "vacation" }],
+    assignments: [
+      {
+        date: A,
+        slot: "afternoon",
+        owner: "beni",
+        filledBy: "dudu",
+        reason: "vacation",
+      },
+    ],
   });
   assert.deepEqual(
     workWarnings(team, "dudu", A, A).map((w) => [w.kind, w.hours]),
@@ -183,15 +247,33 @@ test("warnings flag 16 hours continuous and night-into-morning rest", () => {
   );
   // Elad works night on A (22–06); covering Dudu's morning on A+1 leaves 0h rest.
   const tired = fixture({
-    assignments: [{ date: addDays(A, 1), slot: "morning", owner: "dudu", filledBy: "elad", reason: "sick" }],
+    assignments: [
+      {
+        date: addDays(A, 1),
+        slot: "morning",
+        owner: "dudu",
+        filledBy: "elad",
+        reason: "sick",
+      },
+    ],
   });
-  const kinds = workWarnings(tired, "elad", A, addDays(A, 1)).map((w) => w.kind);
+  const kinds = workWarnings(tired, "elad", A, addDays(A, 1)).map(
+    (w) => w.kind,
+  );
   assert.ok(kinds.includes("continuous"));
 });
 
 test("rotation change is effective-dated and orphans exceptions after it", () => {
   const team = fixture({
-    assignments: [{ date: addDays(A, 10), slot: "afternoon", owner: "dudu", filledBy: "beni", reason: "vacation" }],
+    assignments: [
+      {
+        date: addDays(A, 10),
+        slot: "afternoon",
+        owner: "dudu",
+        filledBy: "beni",
+        reason: "vacation",
+      },
+    ],
   });
   team.crews[0].rotations.push({ from: addDays(A, 8), anchor: addDays(A, 8) });
   assert.equal(crewSlot(team.crews[0], addDays(A, 7)), "afternoon");
@@ -201,7 +283,16 @@ test("rotation change is effective-dated and orphans exceptions after it", () =>
 
 test("custom hours on a position mark the day without changing its type", () => {
   const team = fixture({
-    assignments: [{ date: A, slot: "morning", owner: "dudu", filledBy: "dudu", start: "07:00", end: "15:00" }],
+    assignments: [
+      {
+        date: A,
+        slot: "morning",
+        owner: "dudu",
+        filledBy: "dudu",
+        start: "07:00",
+        end: "15:00",
+      },
+    ],
   });
   const d = employeeDay(team, "dudu", A);
   assert.equal(d.type, "morning");

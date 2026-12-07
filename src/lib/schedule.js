@@ -1,6 +1,9 @@
+import { addDays, addMonth, diffDays, iso, parse } from "./dates.js";
+import { yomTov } from "./hebrew.js";
+import { employeeDay } from "./team.js";
 /** @typedef {'morning'|'afternoon'|'night'|'off'|'morningAfternoon'|'afternoonNight'|'special'|'taken'} ShiftType */
 /** @typedef {{type?: ShiftType, start?: string, end?: string, note?: string}} Override */
-/** @typedef {{version: number, configured: boolean, cycleStart: string, hours: Record<string, string[]>, overrides: Record<string, Override>, reminder: {on: boolean, mode: string, lead: number, at: string}, showHeb: boolean, theme: string}} AppData */
+/** @typedef {{version: number, configured: boolean, cycleStart: string, hours: Record<string, string[]>, overrides: Record<string, Override>, reminder: {on: boolean, mode: string, lead: number, at: string}, showHeb: boolean, theme: string, team?: any, teamSyncedAt?: number}} AppData */
 
 export const TYPES = /** @type {ShiftType[]} */ ([
   "morning",
@@ -72,33 +75,7 @@ export const META = {
   },
 };
 export const DOW = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
-export const iso = (date = new Date()) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-export const parse = (day) => new Date(`${day}T12:00:00`);
-export function addDays(day, count) {
-  const d = parse(day);
-  d.setDate(d.getDate() + count);
-  return iso(d);
-}
-export function addMonth(day, count) {
-  const d = parse(day);
-  const n = d.getDate();
-  d.setDate(1);
-  d.setMonth(d.getMonth() + count);
-  d.setDate(
-    Math.min(n, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()),
-  );
-  return iso(d);
-}
-export function diffDays(a, b) {
-  const x = parse(a),
-    y = parse(b);
-  return (
-    (Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) -
-      Date.UTC(y.getFullYear(), y.getMonth(), y.getDate())) /
-    86400000
-  );
-}
+export { iso, parse, addDays, addMonth, diffDays };
 export const shortDate = (day) =>
   `${parse(day).getDate()}.${parse(day).getMonth() + 1}`;
 export const longDate = (day) =>
@@ -134,8 +111,34 @@ export function initialData() {
 }
 export const cycleIndex = (day, start) =>
   ((diffDays(day, start) % 16) + 16) % 16;
-/** @param {AppData} data */
+const calendars = new WeakMap();
+/** Team snapshot with the holiday calendar attached (snapshots are plain JSON). */
+export function teamOf(data) {
+  const snapshot = data.team;
+  if (!snapshot?.me) return null;
+  let team = calendars.get(snapshot);
+  if (!team) {
+    team = { ...snapshot, isHoliday: yomTov };
+    calendars.set(snapshot, team);
+  }
+  return team;
+}
+/**
+ * One day for the user. Linked to a team: the official team schedule for this
+ * employee (personal notes still come from the device). Otherwise the
+ * personal cycle with local overrides.
+ * @param {AppData} data
+ */
 export function dayInfo(data, day) {
+  const team = teamOf(data);
+  if (team) {
+    const info = employeeDay(team, team.me, day);
+    return {
+      ...info,
+      baseHours: team.hours[info.base] || null,
+      note: data.overrides[day]?.note || "",
+    };
+  }
   const index = cycleIndex(day, data.cycleStart),
     base = TYPES[Math.floor(index / 4)];
   const override = data.overrides[day] || {},
@@ -160,6 +163,7 @@ export function dayInfo(data, day) {
     start,
     end,
     hours: work ? `${start}–${end}` : "ללא משמרת",
+    baseHours: data.hours[base] || null,
     note: override.note || "",
     customHours,
     typeChanged: type !== base,

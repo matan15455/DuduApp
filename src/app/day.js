@@ -11,11 +11,12 @@ import {
   TYPES,
 } from "../lib/schedule";
 import { hebrewDate } from "../lib/hebrew";
+import { employeeDay, employeeName } from "../lib/team";
 import { Button, Card, PickerField, Row, Screen, T } from "../components/ui";
 import ShiftCard from "../components/ShiftCard";
 export default function Day() {
   const params = useLocalSearchParams(),
-    { data, today, theme, editDay, notify } = useApp();
+    { data, today, theme, editDay, notify, team } = useApp();
   const day =
     typeof params.date === "string" &&
     /^\d{4}-\d{2}-\d{2}$/.test(params.date) &&
@@ -23,6 +24,8 @@ export default function Day() {
       ? params.date
       : today;
   const info = dayInfo(data, day),
+    // Cover and absence details exist only in the team schedule.
+    teamDay = team ? employeeDay(team, team.me, day) : null,
     [mode, setMode] = useState("details"),
     [start, setStart] = useState(info.start),
     [end, setEnd] = useState(info.end),
@@ -100,8 +103,41 @@ export default function Day() {
         {mode === "details" && (
           <>
             <ShiftCard info={info} tint />
-            <Button title="שנה משמרת" onPress={() => setMode("shift")} />
-            {info.work && (
+            {teamDay && (teamDay.covering.length > 0 || teamDay.absent) && (
+              <Card>
+                {teamDay.covering.map((owner) => (
+                  <T key={owner} weight="bold">
+                    אתה מגבה את {employeeName(team, owner)}
+                  </T>
+                ))}
+                {teamDay.absences.map((p) => (
+                  <T
+                    key={p.key}
+                    weight="bold"
+                    style={
+                      p.status === "vacant"
+                        ? { color: theme.danger }
+                        : undefined
+                    }
+                  >
+                    {p.status === "covered"
+                      ? `${employeeName(team, p.filledBy)} מגבה אותך ב${META[p.slot].label}`
+                      : p.status === "vacant"
+                        ? `עדיין אין מגבה ל${META[p.slot].label}`
+                        : `אינך בעבודה ב${META[p.slot].label}`}
+                  </T>
+                ))}
+              </Card>
+            )}
+            {team && (
+              <T size={14} muted>
+                שינוי במשמרת נעשה דרך אחראי המשמרות.
+              </T>
+            )}
+            {!team && (
+              <Button title="שנה משמרת" onPress={() => setMode("shift")} />
+            )}
+            {!team && info.work && (
               <Button
                 title="שנה שעות ליום הזה"
                 onPress={() => {
@@ -119,7 +155,7 @@ export default function Day() {
                 setMode("note");
               }}
             />
-            {info.changed && (
+            {!team && info.changed && (
               <Button
                 title="החזר לפי הסבב"
                 onPress={() => {

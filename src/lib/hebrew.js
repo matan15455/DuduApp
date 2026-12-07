@@ -1,5 +1,21 @@
-import { HDate, HebrewCalendar } from "@hebcal/core";
-import { iso, parse } from "./schedule.js";
+import { flags, HDate, HebrewCalendar } from "@hebcal/core";
+import { iso, parse } from "./dates.js";
+
+const chagim = new Map();
+/** Israeli yom tov (work-restricted holiday), not chol hamoed or erev chag. */
+export function yomTov(day) {
+  const year = parse(day).getFullYear();
+  if (!chagim.has(year))
+    chagim.set(
+      year,
+      new Set(
+        HebrewCalendar.calendar({ year, il: true, candlelighting: false })
+          .filter((e) => e.getFlags() & flags.CHAG)
+          .map((e) => iso(e.getDate().greg())),
+      ),
+    );
+  return chagim.get(year).has(day);
+}
 
 const years = new Map();
 const strip = (text) => text.replace(/[\u0591-\u05C7]/g, "");

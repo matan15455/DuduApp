@@ -10,6 +10,7 @@
     "@hebcal/core": "^6.9.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
+    "@supabase/supabase-js": "^2.120.0",
     "expo": "^58.1.1",
     "expo-background-task": "~58.0.14",
     "expo-clipboard": "~58.0.4",
@@ -46,6 +47,7 @@
   },
   "private": true,
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.2",
     "@types/react": "~19.3.0",
     "eslint": "9",
     "eslint-config-expo": "~58.0.4",

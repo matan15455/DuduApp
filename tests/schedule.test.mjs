@@ -12,7 +12,7 @@ import {
   resetOverride,
   shareText,
 } from "../src/lib/schedule.js";
-import { hebrewDate, holiday } from "../src/lib/hebrew.js";
+import { hebrewDate, holiday, yomTov } from "../src/lib/hebrew.js";
 const fixture = () => ({
   ...initialData(),
   configured: true,
@@ -112,4 +112,56 @@ test("Hebrew dates and Israel holidays include eve, intermediate and shifted dat
   assert.equal(holiday("2026-04-08"), "שביעי של פסח");
   assert.equal(holiday("2026-04-22"), "יום העצמאות");
   assert.equal(dayInfo(fixture(), "2026-09-26").type, "night");
+});
+test("yom tov covers chag days only, not erev or chol hamoed", () => {
+  assert.equal(yomTov("2026-09-26"), true); // Sukkot I
+  assert.equal(yomTov("2026-09-25"), false); // Erev Sukkot
+  assert.equal(yomTov("2026-09-27"), false); // Chol HaMoed
+  assert.equal(yomTov("2026-10-03"), true); // Shmini Atzeret
+  assert.equal(yomTov("2026-09-21"), true); // Yom Kippur
+  assert.equal(yomTov("2026-04-08"), true); // Pesach VII
+});
+test("linked to a team, dayInfo shows the official schedule and keeps personal notes", () => {
+  const data = fixture();
+  data.overrides["2026-12-06"] = { type: "night", note: "להביא מפתח" };
+  data.team = {
+    me: "dudu",
+    hours: {
+      morning: ["06:00", "14:00"],
+      afternoon: ["14:00", "22:00"],
+      night: ["22:00", "06:00"],
+    },
+    employees: [
+      { id: "dudu", name: "דודו", role: "worker" },
+      { id: "zvika", name: "צביקה", role: "manager" },
+    ],
+    crews: [
+      {
+        id: "c1",
+        name: "1",
+        members: [{ employeeId: "dudu" }],
+        rotations: [{ from: "2020-01-01", anchor: "2026-12-06" }],
+      },
+    ],
+    fixed: [
+      {
+        employeeId: "zvika",
+        weekdays: [0, 1, 2, 3, 4],
+        slot: "morning",
+        start: "06:00",
+        end: "14:00",
+      },
+    ],
+    assignments: [],
+    extras: [],
+  };
+  const info = dayInfo(data, "2026-12-06");
+  assert.equal(info.type, "morning"); // local override ignored
+  assert.equal(info.note, "להביא מפתח");
+  assert.deepEqual(info.baseHours, ["06:00", "14:00"]);
+  // Zvika does not work on yom tov (Shmini Atzeret 2026-10-03 is a Saturday,
+  // so check Pesach I 2027-04-22, a Thursday).
+  data.team = { ...data.team, me: "zvika" }; // snapshots are replaced, never mutated
+  assert.equal(dayInfo(data, "2027-04-22").type, "off");
+  assert.equal(dayInfo(data, "2027-04-21").type, "morning");
 });

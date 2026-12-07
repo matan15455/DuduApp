@@ -66,6 +66,7 @@ function Navigator() {
       >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="who" />
         <Stack.Screen
           name="day"
           options={{

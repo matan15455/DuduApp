@@ -16,8 +16,13 @@ import {
   T,
 } from "../../components/ui";
 export default function Settings() {
-  const { data, update, theme, notify } = useApp(),
+  const { data, update, theme, notify, team, teamStatus, refreshTeam } =
+      useApp(),
     [busy, setBusy] = useState(false);
+  const me = team?.employees.find((e) => e.id === team.me);
+  const crew = team?.crews.find((c) =>
+    c.members.some((m) => m.employeeId === team.me),
+  );
   const reminder = (patch) =>
     update((d) => ({ ...d, reminder: { ...d.reminder, ...patch } }));
   async function toggleReminders(on) {
@@ -45,42 +50,54 @@ export default function Settings() {
   }
   return (
     <Screen title="הגדרות">
-      <Button
-        title="ייבוא סידור עבודה מ־Excel"
-        icon="upload"
-        onPress={() => router.push("/import")}
-      />
-      <Section>הסבב שלי</Section>
-      <Card>
-        {TYPES.slice(0, 4).map((type) => (
-          <Row
-            key={type}
-            style={{
-              backgroundColor: META[type].vividBg,
-              borderRadius: 12,
-              padding: 8,
-            }}
-          >
-            <Icon type={type} />
-            <T weight="bold" style={[s.grow, { color: META[type].vividInk }]}>
-              {META[type].label}
+      {team && (
+        <>
+          <Section>הפרופיל שלי</Section>
+          <Card>
+            <T size={20} weight="heavy">
+              {me?.name}
             </T>
-            <T size={19} style={{ color: META[type].vividInk }}>
-              4 ימים
+            <T muted>
+              {[
+                me?.role === "manager" ? "אחראי משמרות" : "עובד",
+                crew?.name || "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </T>
-          </Row>
-        ))}
-        <PickerField
-          label="תחילת הסבב"
-          value={data.cycleStart}
-          onChange={(cycleStart) => update({ cycleStart })}
+            <Row>
+              <T size={14} muted style={s.grow}>
+                {teamStatus === "offline"
+                  ? "לא מחובר לשרת"
+                  : `מסונכרן · גרסה ${team.version}`}
+              </T>
+              <Button title="רענן" onPress={refreshTeam} />
+            </Row>
+            <Button
+              title="החלף משתמש (מצב בדיקות)"
+              icon="users"
+              onPress={() => router.push("/who")}
+            />
+          </Card>
+          <T size={14} muted>
+            הסבב והשעות נקבעים לכל הרכב על ידי אחראי המשמרות. אם הסבב שלך לא
+            נכון, פנה לאחראי.
+          </T>
+        </>
+      )}
+      {!team && (
+        <Button
+          title="ייבוא סידור עבודה מ־Excel"
+          icon="upload"
+          onPress={() => router.push("/import")}
         />
-      </Card>
-      <Section>שעות ברירת מחדל</Section>
-      {TYPES.filter((type) => type !== "off" && type !== "special").map(
-        (type) => (
-          <Card key={type}>
+      )}
+      {!team && <Section>הסבב שלי</Section>}
+      {!team && (
+        <Card>
+          {TYPES.slice(0, 4).map((type) => (
             <Row
+              key={type}
               style={{
                 backgroundColor: META[type].vividBg,
                 borderRadius: 12,
@@ -88,34 +105,62 @@ export default function Settings() {
               }}
             >
               <Icon type={type} />
-              <T weight="bold" style={{ color: META[type].vividInk }}>
+              <T weight="bold" style={[s.grow, { color: META[type].vividInk }]}>
                 {META[type].label}
               </T>
+              <T size={19} style={{ color: META[type].vividInk }}>
+                4 ימים
+              </T>
             </Row>
-            <Row>
-              {["התחלה", "סיום"].map((label, index) => (
-                <PickerField
-                  key={label}
-                  label={label}
-                  mode="time"
-                  value={data.hours[type][index]}
-                  onChange={(value) =>
-                    update((d) => ({
-                      ...d,
-                      hours: {
-                        ...d.hours,
-                        [type]: d.hours[type].map((h, i) =>
-                          i === index ? value : h,
-                        ),
-                      },
-                    }))
-                  }
-                />
-              ))}
-            </Row>
-          </Card>
-        ),
+          ))}
+          <PickerField
+            label="תחילת הסבב"
+            value={data.cycleStart}
+            onChange={(cycleStart) => update({ cycleStart })}
+          />
+        </Card>
       )}
+      {!team && <Section>שעות ברירת מחדל</Section>}
+      {!team &&
+        TYPES.filter((type) => type !== "off" && type !== "special").map(
+          (type) => (
+            <Card key={type}>
+              <Row
+                style={{
+                  backgroundColor: META[type].vividBg,
+                  borderRadius: 12,
+                  padding: 8,
+                }}
+              >
+                <Icon type={type} />
+                <T weight="bold" style={{ color: META[type].vividInk }}>
+                  {META[type].label}
+                </T>
+              </Row>
+              <Row>
+                {["התחלה", "סיום"].map((label, index) => (
+                  <PickerField
+                    key={label}
+                    label={label}
+                    mode="time"
+                    value={data.hours[type][index]}
+                    onChange={(value) =>
+                      update((d) => ({
+                        ...d,
+                        hours: {
+                          ...d.hours,
+                          [type]: d.hours[type].map((h, i) =>
+                            i === index ? value : h,
+                          ),
+                        },
+                      }))
+                    }
+                  />
+                ))}
+              </Row>
+            </Card>
+          ),
+        )}
       <Section>תזכורות</Section>
       <Card>
         <Row>
@@ -205,34 +250,36 @@ export default function Settings() {
           ))}
         </Row>
       </Card>
-      <Button
-        title="אפס את כל השינויים הידניים"
-        onPress={() =>
-          Alert.alert(
-            "להחזיר את כל הימים לסבב?",
-            "שינויים במשמרות ובשעות יוסרו. ההערות האישיות יישמרו.",
-            [
-              { text: "ביטול", style: "cancel" },
-              {
-                text: "אפס שינויים",
-                style: "destructive",
-                onPress: () => {
-                  update((d) => ({
-                    ...d,
-                    overrides: Object.fromEntries(
-                      Object.entries(d.overrides).map(([day, o]) => [
-                        day,
-                        resetOverride(o),
-                      ]),
-                    ),
-                  }));
-                  notify("כל הימים הוחזרו לפי הסבב");
+      {!team && (
+        <Button
+          title="אפס את כל השינויים הידניים"
+          onPress={() =>
+            Alert.alert(
+              "להחזיר את כל הימים לסבב?",
+              "שינויים במשמרות ובשעות יוסרו. ההערות האישיות יישמרו.",
+              [
+                { text: "ביטול", style: "cancel" },
+                {
+                  text: "אפס שינויים",
+                  style: "destructive",
+                  onPress: () => {
+                    update((d) => ({
+                      ...d,
+                      overrides: Object.fromEntries(
+                        Object.entries(d.overrides).map(([day, o]) => [
+                          day,
+                          resetOverride(o),
+                        ]),
+                      ),
+                    }));
+                    notify("כל הימים הוחזרו לפי הסבב");
+                  },
                 },
-              },
-            ],
-          )
-        }
-      />
+              ],
+            )
+          }
+        />
+      )}
     </Screen>
   );
 }

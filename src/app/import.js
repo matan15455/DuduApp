@@ -379,7 +379,9 @@ export default function ImportSchedule() {
           </Row>
         )}
         {rangeMode === "all" && (
-          <T size={13} muted>מהיום עד סוף הקובץ</T>
+          <T size={13} muted>
+            מהיום עד סוף הקובץ
+          </T>
         )}
       </Card>
       <Row>

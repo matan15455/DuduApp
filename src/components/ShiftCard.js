@@ -81,7 +81,7 @@ export default function ShiftCard({
       {info.typeChanged && (
         <T size={14} muted style={tint ? { color: meta.vividInk } : undefined}>
           לפי הסבב: {META[info.base].label}
-          {data.hours[info.base] ? ` · ${data.hours[info.base].join("–")}` : ""}
+          {info.baseHours ? ` · ${info.baseHours.join("–")}` : ""}
         </T>
       )}
       {info.overnight && (

@@ -1,7 +1,7 @@
 // Team schedule engine. Pure functions: the official schedule is computed from
 // crew rotations and fixed weekly patterns, then published exceptions are
 // applied per position. See docs/team-v2-design.md §3.
-import { addDays, diffDays, parse } from "./schedule.js";
+import { addDays, diffDays, parse } from "./dates.js";
 
 /** @typedef {'morning'|'afternoon'|'night'} Slot */
 /** @typedef {{id: string, name: string, role: 'worker'|'manager', active?: boolean}} Employee */
@@ -18,7 +18,8 @@ const ROTATION = ["morning", "afternoon", "night", "off"];
 const HOUR = 3600000;
 export const LIMITS = { maxContinuousHours: 12, minRestHours: 8 };
 /** Absence reasons that make the employee unavailable all day (a swap does not). */
-export const AWAY = new Set(["vacation", "sick", "reserve"]);
+// "away" is how the server masks the reason for employees not involved.
+export const AWAY = new Set(["vacation", "sick", "reserve", "away"]);
 
 const inRange = (day, from, to) => (!from || day >= from) && (!to || day <= to);
 export const positionKey = (date, slot, owner) => `${date}|${slot}|${owner}`;

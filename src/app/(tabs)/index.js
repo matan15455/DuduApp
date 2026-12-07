@@ -43,7 +43,7 @@ function LegendItem({ type }) {
 }
 
 export default function Calendar() {
-  const { data, today, theme } = useApp();
+  const { data, today, theme, team } = useApp();
   const [anchor, setAnchor] = useState(today),
     [mode, setMode] = useState("month"),
     [legendOpen, setLegendOpen] = useState(false);
@@ -69,12 +69,16 @@ export default function Calendar() {
           style={{ paddingHorizontal: 12, paddingTop: 8, gap: 8 }}
         >
           <Row style={{ flexShrink: 0, zIndex: 2 }}>
-            <Button
-              title="ייבוא"
-              icon="upload"
-              style={{ minWidth: 96, flexShrink: 0 }}
-              onPress={() => router.push("/import")}
-            />
+            {/* Personal import writes local overrides; the team import
+                (managers, into the draft) replaces it in phase 2. */}
+            {!team && (
+              <Button
+                title="ייבוא"
+                icon="upload"
+                style={{ minWidth: 96, flexShrink: 0 }}
+                onPress={() => router.push("/import")}
+              />
+            )}
             <Button
               title="חודש"
               selected={mode === "month"}
