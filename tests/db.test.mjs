@@ -374,3 +374,126 @@ test("a draft item is marked stale when the official schedule changed after it",
   // Publishing with the old version is rejected rather than overwriting.
   await rejects(rpc("select public.publish_draft(0)"), /version_conflict/);
 });
+
+const inbox = async (rpc) =>
+  (await rpc("select public.my_notifications() as n")).n;
+
+test("publishing notifies affected employees and the other manager, not the actor", async () => {
+  const { as, rpc, ids } = await setup();
+  await as("עומרי");
+  await rpc("select public.publish_changes(0, $1, 'חופשה של דודו')", [
+    JSON.stringify([op(ids, { filledBy: ids["נגב"] })]),
+  ]);
+  assert.equal((await inbox(rpc)).items.length, 0);
+  for (const name of ["דודו", "נגב"]) {
+    await as(name);
+    const n = await inbox(rpc);
+    assert.equal(n.unread, 1);
+    assert.equal(n.items[0].kind, "schedule");
+    assert.equal(n.items[0].body, "07.12 בוקר");
+    assert.equal(n.items[0].data.day, "2026-12-07");
+  }
+  await as("בני");
+  assert.equal((await inbox(rpc)).items.length, 0);
+  await as("צביקה");
+  const z = await inbox(rpc);
+  assert.deepEqual(
+    z.items.map((i) => i.kind),
+    ["published"],
+  );
+  assert.equal(z.items[0].title, "עומרי פרסם שינויים");
+  assert.equal(z.items[0].body, "חופשה של דודו");
+});
+
+test("a published gap sends an urgent alert to the other manager", async () => {
+  const { as, rpc, ids } = await setup();
+  await as("צביקה");
+  await rpc("select public.publish_changes(0, $1)", [
+    JSON.stringify([op(ids, { reason: "sick" })]),
+  ]);
+  await as("עומרי");
+  const urgent = (await inbox(rpc)).items.find((i) => i.kind === "vacancy");
+  assert.equal(urgent.urgent, true);
+  assert.equal(urgent.body, "07.12 בוקר · דודו");
+  await rpc("select public.mark_notifications_read()");
+  assert.equal((await inbox(rpc)).unread, 0);
+});
+
+test("push tokens are validated and follow the device's current employee", async () => {
+  const { db, as, rpc, ids } = await setup();
+  await as("דודו");
+  await rejects(
+    rpc("select public.register_push_token('nope', 'ios')"),
+    /check constraint/,
+  );
+  await rpc(
+    "select public.register_push_token('ExponentPushToken[abc]', 'ios')",
+  );
+  await rpc("select public.dev_claim_employee($1)", [ids["בני"]]);
+  await rpc(
+    "select public.register_push_token('ExponentPushToken[abc]', 'ios')",
+  );
+  await db.exec("reset role");
+  const rows = (await db.query("select employee_id from public.push_tokens"))
+    .rows;
+  assert.deepEqual(
+    rows.map((r) => r.employee_id),
+    [ids["בני"]],
+  );
+});
+
+test("history is for managers and records before and after", async () => {
+  const { as, rpc, ids } = await setup();
+  await as("עומרי");
+  await rpc("select public.publish_changes(0, $1)", [
+    JSON.stringify([op(ids)]),
+  ]);
+  await rpc("select public.publish_changes(1, $1)", [
+    JSON.stringify([op(ids, { filledBy: ids["אלעד"] })]),
+  ]);
+  const h = (await rpc("select public.history() as h")).h;
+  assert.equal(h.length, 2);
+  assert.equal(h[0].before.filled_by, null);
+  assert.equal(h[0].after.filled_by, ids["אלעד"]);
+  assert.equal(h[0].actor, ids["עומרי"]);
+  await as("דודו");
+  await rejects(rpc("select public.history()"), /forbidden/);
+});
+
+test("managers add employees and move them between crews from a date", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("עומרי");
+  const id = (
+    await rpc(
+      "select public.employee_save(null, 'יוסי', 'worker', true, '{יוסי}') as id",
+    )
+  ).id;
+  let team = await snapshot();
+  assert.ok(team.employees.some((e) => e.id === id));
+  const crew3 = team.crews.find((c) => c.name === "משמרת 3").id;
+  // Beni moves to crew 3 from 2026-12-10.
+  await rpc("select public.crew_member_set($1, $2, '2026-12-10')", [
+    ids["בני"],
+    crew3,
+  ]);
+  team = await snapshot();
+  const day = (d) => employeeDay(team, ids["בני"], d).type;
+  const elad = (d) => employeeDay(team, ids["אלעד"], d).type;
+  assert.notEqual(day("2026-12-09"), elad("2026-12-09"));
+  assert.equal(day("2026-12-10"), elad("2026-12-10"));
+  assert.equal(day("2026-12-20"), elad("2026-12-20"));
+});
+
+test("the last manager cannot be removed", async () => {
+  const { as, rpc, ids } = await setup();
+  await as("עומרי");
+  await rpc("select public.employee_save($1, 'צביקה', 'worker', true)", [
+    ids["צביקה"],
+  ]);
+  await rejects(
+    rpc("select public.employee_save($1, 'עומרי', 'worker', true)", [
+      ids["עומרי"],
+    ]),
+    /last_manager/,
+  );
+});

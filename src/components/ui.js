@@ -162,6 +162,7 @@ export function Screen({
   footer = undefined,
   header = undefined,
   keyboardAware = false,
+  action = undefined,
 }) {
   const { theme, error, retrySave } = useApp();
   const Content = scroll ? ScrollView : View;
@@ -191,9 +192,12 @@ export function Screen({
       >
         {!!title && (
           <View style={{ gap: 4, marginBottom: 4 }}>
-            <T size={28} weight="heavy">
-              {title}
-            </T>
+            <Row>
+              <T size={28} weight="heavy" style={s.grow}>
+                {title}
+              </T>
+              {action}
+            </Row>
             {!!subtitle && <T muted>{subtitle}</T>}
           </View>
         )}

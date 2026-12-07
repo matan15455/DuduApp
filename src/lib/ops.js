@@ -159,3 +159,67 @@ export function affectedEmployees(team, ops) {
   }
   return [...ids];
 }
+
+/** Audit rows store table columns; map them back to ops for describeOp. */
+function asOp(row) {
+  return {
+    kind: "assignment.set",
+    date: row.date,
+    slot: row.slot,
+    owner: row.owner,
+    filledBy: row.filled_by,
+    reason: row.reason,
+    start: row.start_time,
+    end: row.end_time,
+  };
+}
+
+export function describeAudit(team, a) {
+  const name = (id) => employeeName(team, id) || "עובד";
+  switch (a.entity) {
+    case "assignment": {
+      const now = a.after
+        ? describeOp(team, asOp(a.after))
+        : describeOp(team, {
+            kind: "assignment.clear",
+            date: a.before.date,
+            slot: a.before.slot,
+            owner: a.before.owner,
+          });
+      const was = a.before ? describeOp(team, asOp(a.before)).text : "לפי הסבב";
+      return { when: now.when, text: now.text, was };
+    }
+    case "extra":
+      return a.after
+        ? describeOp(team, {
+            kind: "extra.add",
+            date: a.after.date,
+            employeeId: a.after.employee_id,
+            start: a.after.start_time,
+            end: a.after.end_time,
+            note: a.after.note,
+          })
+        : {
+            when: "",
+            text: `בוטלה משמרת מיוחדת של ${name(a.before.employee_id)}`,
+          };
+    case "rotation":
+      return describeOp(team, {
+        kind: "rotation.set",
+        crewId: a.after.crew_id,
+        from: a.after.from_date,
+        anchor: a.after.anchor,
+      });
+    case "employee":
+      return {
+        when: "",
+        text: a.before
+          ? `עודכנו פרטי ${a.after.name}`
+          : `נוסף עובד: ${a.after.name}`,
+      };
+    case "membership":
+      return { when: "", text: `שינוי הרכב: ${name(a.key)}` };
+    default:
+      return { when: "", text: a.entity };
+  }
+}

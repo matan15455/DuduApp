@@ -8,6 +8,7 @@ import { addDays, DOW, META, parse, shortDate } from "../../lib/schedule";
 import { employeeName, vacancies } from "../../lib/team";
 import { applyOps, ATTENTION_DAYS } from "../../lib/ops";
 import { Button, Card, Row, s, Screen, Section, T } from "../../components/ui";
+import InboxBell from "../../components/InboxBell";
 
 export default function Manage() {
   const { team, draft, today, theme } = useApp();
@@ -23,7 +24,7 @@ export default function Manage() {
   const open = new Set(vacancies(planned, today, until).map((p) => p.key));
   const name = (id) => employeeName(team, id);
   return (
-    <Screen title="ניהול" subtitle="מה דורש טיפול">
+    <Screen title="ניהול" subtitle="מה דורש טיפול" action={<InboxBell />}>
       <Pressable
         onPress={() => router.push("/draft")}
         accessibilityRole="button"
@@ -93,8 +94,18 @@ export default function Manage() {
       <Section>כלים</Section>
       <Button
         title="לוח הצוות"
-        icon="users"
+        icon="grid"
         onPress={() => router.navigate("/team")}
+      />
+      <Button
+        title="היסטוריית שינויים"
+        icon="clock"
+        onPress={() => router.push("/history")}
+      />
+      <Button
+        title="עובדים והרכבים"
+        icon="users"
+        onPress={() => router.push("/employees")}
       />
     </Screen>
   );

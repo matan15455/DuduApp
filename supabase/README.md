@@ -6,14 +6,15 @@
 
 1. **פותחים פרויקט** ב-[supabase.com](https://supabase.com) (התוכנית החינמית מספיקה). אזור מומלץ: `eu-central-1`, הקרוב לישראל.
 2. **מפעילים התחברות אנונימית:** Authentication → Sign In / Providers → **Allow anonymous sign-ins**. בשלב הבדיקות כל מכשיר מקבל session אנונימי ובוחר מי הוא.
-3. **מריצים את ה-SQL:** ב-SQL Editor מריצים את התוכן של `migrations/20261207000000_team.sql`, ואחר כך את `seed.sql`.
-4. **מחברים את האפליקציה:** מעתיקים מ-Project Settings → API את ה-URL ואת ה-publishable key לקובץ `.env`:
+3. **מפעילים את `pg_net`:** Database → Extensions → **pg_net**. כך השרת שולח push דרך Expo. בלי ההרחבה ההתראות נשמרות ומוצגות רק בתוך האפליקציה.
+4. **מריצים את ה-SQL:** ב-SQL Editor מריצים את כל הקבצים שב-`migrations/` לפי הסדר (לפי שם הקובץ), ואחר כך את `seed.sql`.
+5. **מחברים את האפליקציה:** מעתיקים מ-Project Settings → API את ה-URL ואת ה-publishable key לקובץ `.env`:
    ```
    EXPO_PUBLIC_SUPABASE_URL=...
    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
    ```
    לבילדים של EAS מגדירים את אותם משתנים ב-EAS Environment Variables.
-5. **מריצים** `npx expo start --clear`. האפליקציה תציג "מי אתה?".
+6. **מריצים** `npx expo start --clear`. האפליקציה תציג "מי אתה?".
 
 בלי המשתנים האלה האפליקציה עובדת במצב אישי, כמו קודם.
 

@@ -269,6 +269,11 @@ export default function Position() {
           onPress={() => setPending(resetOp(position))}
         />
       )}
+      <Button
+        title="היסטוריה של המשמרת"
+        icon="clock"
+        onPress={() => router.push({ pathname: "/history", params: { key } })}
+      />
       <Button title="סגור" onPress={() => router.back()} />
     </Screen>
   );

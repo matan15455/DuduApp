@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   affectedEmployees,
   applyOps,
+  describeAudit,
   assignOp,
   describeOp,
   hoursOp,
@@ -106,4 +107,35 @@ test("affected employees include owner, backup and whole crews for rotations", (
     ]),
     ["beni"],
   );
+});
+
+test("audit rows describe the new state and what it was before", () => {
+  const row = (filled) => ({
+    date: A,
+    slot: "morning",
+    owner: "dudu",
+    filled_by: filled,
+    reason: "vacation",
+    start_time: null,
+    end_time: null,
+  });
+  const d = describeAudit(team, {
+    entity: "assignment",
+    before: row(null),
+    after: row("beni"),
+  });
+  assert.match(d.text, /בני מגבה את דודו/);
+  assert.match(d.was, /דודו נעדר/);
+  const first = describeAudit(team, {
+    entity: "assignment",
+    before: null,
+    after: row(null),
+  });
+  assert.equal(first.was, "לפי הסבב");
+  const reset = describeAudit(team, {
+    entity: "assignment",
+    before: row("beni"),
+    after: null,
+  });
+  assert.match(reset.text, /חזרה לסידור הרגיל/);
 });

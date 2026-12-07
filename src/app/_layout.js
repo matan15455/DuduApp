@@ -77,6 +77,10 @@ function Navigator() {
           }}
         />
         <Stack.Screen name="draft" />
+        <Stack.Screen name="inbox" />
+        <Stack.Screen name="history" />
+        <Stack.Screen name="employees" />
+        <Stack.Screen name="employee" />
         <Stack.Screen
           name="day"
           options={{

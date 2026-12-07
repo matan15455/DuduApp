@@ -15,6 +15,7 @@ import { nowAndNext } from "../../lib/team";
 import { Button, Card, Row, s, Screen, T } from "../../components/ui";
 import TeamDay, { PositionLine, time } from "../../components/TeamDay";
 import TeamWeek from "../../components/TeamWeek";
+import InboxBell from "../../components/InboxBell";
 
 function left(ms) {
   const minutes = Math.max(0, Math.round(ms / 60000));
@@ -105,7 +106,7 @@ export default function Team() {
   const weekStart = addDays(day, -parse(day).getDay());
   const step = view === "week" ? 7 : 1;
   return (
-    <Screen title="צוות">
+    <Screen title="צוות" action={<InboxBell />}>
       <SyncLine />
       <NowCard />
       <Row>

@@ -12,11 +12,15 @@ import { readData, saveData } from "../services/storage";
 import { syncReminders } from "../services/notifications";
 import { syncWidgets } from "../services/widgets";
 import { registerRefresh } from "../services/background";
+import * as Notifications from "expo-notifications";
+import { registerForPush } from "../services/push";
 import {
   addToDraft,
   claimEmployee,
   fetchDraft,
+  fetchInbox,
   fetchSnapshot,
+  markRead,
   publishChanges,
   publishDraft,
   removeFromDraft,
@@ -39,8 +43,10 @@ export function AppProvider({ children }) {
   const current = useRef(data),
     draftRef = useRef(null),
     system = useColorScheme();
-  const linked = !!data.team?.me,
+  const me = data.team?.me || null,
     manager = !!data.team?.manager;
+  // {unread, items} — this employee's notifications.
+  const [inbox, setInbox] = useState(null);
   useEffect(() => {
     current.current = data;
   }, [data]);
@@ -99,8 +105,14 @@ export function AppProvider({ children }) {
   }, [data, ready]);
   // State is only set in the promise callbacks, never synchronously, so this
   // is safe to start from an effect.
+  function refreshInbox() {
+    if (!current.current.team?.me) return Promise.resolve();
+    return fetchInbox().then(setInbox, () => {});
+  }
   function refreshTeam() {
     if (!teamEnabled() || !current.current.team?.me) return Promise.resolve();
+    // Publishing creates notifications, so the inbox follows the schedule.
+    refreshInbox();
     return fetchSnapshot().then(
       (team) => {
         setData((d) => ({ ...d, team, teamSyncedAt: Date.now() }));
@@ -123,6 +135,13 @@ export function AppProvider({ children }) {
       configured: true,
     }));
     setTeamStatus("ok");
+    setInbox(await fetchInbox().catch(() => null));
+    // Ask once, right after choosing who you are; failures are not fatal.
+    registerForPush({ prompt: true }).catch(() => {});
+  }
+  async function readInbox(ids = null) {
+    await markRead(ids);
+    await refreshInbox();
   }
   function refreshDraft() {
     if (!current.current.team?.manager) return Promise.resolve();
@@ -159,14 +178,24 @@ export function AppProvider({ children }) {
     }
   }
   useEffect(() => {
-    if (!ready || !linked) return;
+    if (!ready || !me) return;
     refreshTeam();
     refreshDraft();
-    return watchVersion(({ version, draftVersion }) => {
+    registerForPush().catch(() => {});
+    const unwatch = watchVersion(({ version, draftVersion }) => {
       if (version !== current.current.team?.version) refreshTeam();
       if (draftVersion !== draftRef.current?.version) refreshDraft();
     });
-  }, [ready, linked, manager]);
+    // A push arriving while the app is open means something changed.
+    const received = Notifications.addNotificationReceivedListener(() =>
+      refreshTeam(),
+    );
+    return () => {
+      unwatch();
+      received.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh functions read refs only
+  }, [ready, me, manager]);
   useEffect(() => {
     if (!ready) return;
     registerRefresh().catch(() => {});
@@ -189,6 +218,7 @@ export function AppProvider({ children }) {
       clearInterval(interval);
       sub.remove();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshTeam reads refs only
   }, [ready]);
   const update = (fn) =>
     setData((prev) =>
@@ -222,6 +252,8 @@ export function AppProvider({ children }) {
         linkEmployee,
         publish,
         draft: manager ? draft : null,
+        inbox: me ? inbox : null,
+        readInbox,
         addDraft,
         removeDraft,
         publishFromDraft,

@@ -23,6 +23,7 @@ const messages = {
   past_rotation: "אפשר לשנות סבב רק מהיום והלאה.",
   empty_draft: "אין שינויים בטיוטה.",
   unknown_extra: "המשמרת המיוחדת כבר הוסרה.",
+  last_manager: "חייב להישאר לפחות אחראי משמרות פעיל אחד.",
 };
 
 async function call(fn, args) {
@@ -67,6 +68,26 @@ export const publishDraft = (expected, ids = null, summary = "") =>
     p_ids: ids,
     p_summary: summary,
   });
+
+/** {unread, items: [{id, kind, title, body, data, urgent, createdAt, read}]} */
+export const fetchInbox = () => call("my_notifications");
+export const markRead = (ids = null) =>
+  call("mark_notifications_read", { p_ids: ids });
+export const registerPushToken = (token, platform) =>
+  call("register_push_token", { p_token: token, p_platform: platform });
+/** Managers: audit rows, newest first, optionally for one key. */
+export const fetchHistory = (key = null) => call("history", { p_key: key });
+export const fetchEmployeesAdmin = () => call("employees_admin");
+export const saveEmployee = ({ id = null, name, role, active, aliases }) =>
+  call("employee_save", {
+    p_id: id,
+    p_name: name,
+    p_role: role,
+    p_active: active,
+    p_aliases: aliases,
+  });
+export const setCrewMember = (employee, crew, from) =>
+  call("crew_member_set", { p_employee: employee, p_crew: crew, p_from: from });
 
 /**
  * Calls onChange({version, draftVersion}) whenever anyone publishes or edits

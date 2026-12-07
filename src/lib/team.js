@@ -41,6 +41,15 @@ function index(team) {
 export const employeeName = (team, id) =>
   index(team).employees.get(id)?.name || "";
 
+/** The crew an employee belongs to on a day, or null. */
+export function crewOf(team, id, day) {
+  return (
+    team.crews.find((c) =>
+      c.members.some((m) => m.employeeId === id && inRange(day, m.from, m.to)),
+    ) || null
+  );
+}
+
 /** Rotation slot of a crew on a day, or null before its first rotation. */
 export function crewSlot(crew, day) {
   let current = null;

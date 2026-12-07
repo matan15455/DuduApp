@@ -1,4 +1,5 @@
 import * as Notifications from "expo-notifications";
+import { IosAuthorizationStatus } from "expo-notifications";
 import { reminderPlan } from "../lib/schedule";
 
 Notifications.setNotificationHandler({
@@ -15,7 +16,7 @@ export async function requestReminders() {
   });
   return (
     result.granted ||
-    result.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL
+    result.ios?.status === IosAuthorizationStatus.PROVISIONAL
   );
 }
 let queue = Promise.resolve();
@@ -27,7 +28,7 @@ export function syncReminders(data) {
       const allowed =
         permission.granted ||
         permission.ios?.status ===
-          Notifications.IosAuthorizationStatus.PROVISIONAL;
+          IosAuthorizationStatus.PROVISIONAL;
       await Notifications.cancelAllScheduledNotificationsAsync();
       if (data.reminder.on && !allowed)
         throw new Error(
