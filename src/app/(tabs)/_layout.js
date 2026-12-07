@@ -11,7 +11,7 @@ const tabs = {
   share: ["שיתוף", "share"],
   settings: ["הגדרות", "settings"],
 };
-function TabBar({ state, navigation }) {
+function TabBar({ state, emitter, navigateToTab }) {
   const { theme } = useApp(),
     insets = useSafeAreaInsets();
   return (
@@ -37,12 +37,12 @@ function TabBar({ state, navigation }) {
             accessibilityLabel={label}
             accessibilityState={{ selected: active }}
             onPress={() => {
-              const event = navigation.emit({
+              const event = emitter.emit({
                 type: "tabPress",
                 target: route.key,
                 canPreventDefault: true,
               });
-              if (!event.defaultPrevented) navigation.navigate(route.name);
+              if (!active && !event.defaultPrevented) navigateToTab(route.key);
             }}
             style={{
               flex: 1,
@@ -77,7 +77,6 @@ export default function TabLayout() {
   if (!data.configured) return <Redirect href="/onboarding" />;
   return (
     <Tabs
-      initialRouteName="index"
       tabBar={(props) => <TabBar {...props} />}
       screenOptions={{ headerShown: false }}
     >
