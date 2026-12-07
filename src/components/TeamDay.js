@@ -1,5 +1,6 @@
 import React from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
+import { router } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../state/AppProvider";
 import { META } from "../lib/schedule";
@@ -26,8 +27,8 @@ export function PositionLine({ team, position, me }) {
       : position.status === "absent"
         ? theme.muted
         : theme.ink;
-  return (
-    <Row style={{ gap: 8 }}>
+  const line = (
+    <Row style={{ gap: 8, minHeight: team.manager ? 36 : undefined }}>
       <Feather
         name={
           position.status === "vacant"
@@ -57,7 +58,30 @@ export function PositionLine({ team, position, me }) {
           {position.start}–{position.end}
         </T>
       )}
+      {team.manager && (
+        <Feather name="chevron-left" size={16} color={theme.muted} />
+      )}
     </Row>
+  );
+  // Managers open the position editor.
+  if (!team.manager) return line;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`ערוך: ${name(position.owner)}, ${META[position.slot].label}`}
+      onPress={() =>
+        router.push({
+          pathname: "/position",
+          params: {
+            day: position.day,
+            slot: position.slot,
+            owner: position.owner,
+          },
+        })
+      }
+    >
+      {line}
+    </Pressable>
   );
 }
 

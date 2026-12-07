@@ -68,6 +68,16 @@ function Navigator() {
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
         <Stack.Screen name="who" />
         <Stack.Screen
+          name="position"
+          options={{
+            presentation: "formSheet",
+            sheetAllowedDetents: [0.9, 1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 30,
+          }}
+        />
+        <Stack.Screen name="draft" />
+        <Stack.Screen
           name="day"
           options={{
             presentation: "formSheet",

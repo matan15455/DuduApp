@@ -13,9 +13,13 @@ import { syncReminders } from "../services/notifications";
 import { syncWidgets } from "../services/widgets";
 import { registerRefresh } from "../services/background";
 import {
+  addToDraft,
   claimEmployee,
+  fetchDraft,
   fetchSnapshot,
   publishChanges,
+  publishDraft,
+  removeFromDraft,
   teamEnabled,
   watchVersion,
 } from "../services/team";
@@ -30,9 +34,13 @@ export function AppProvider({ children }) {
     [now, setNow] = useState(new Date());
   // idle | ok | offline — result of the last team snapshot fetch.
   const [teamStatus, setTeamStatus] = useState("idle");
+  // Managers only: the shared draft {version, ops}.
+  const [draft, setDraft] = useState(null);
   const current = useRef(data),
+    draftRef = useRef(null),
     system = useColorScheme();
-  const linked = !!data.team?.me;
+  const linked = !!data.team?.me,
+    manager = !!data.team?.manager;
   useEffect(() => {
     current.current = data;
   }, [data]);
@@ -116,22 +124,49 @@ export function AppProvider({ children }) {
     }));
     setTeamStatus("ok");
   }
-  async function publish(ops, summary = "") {
-    const version = await publishChanges(
-      current.current.team.version,
-      ops,
-      summary,
+  function refreshDraft() {
+    if (!current.current.team?.manager) return Promise.resolve();
+    return fetchDraft().then(
+      (next) => {
+        draftRef.current = next;
+        setDraft(next);
+      },
+      () => {},
     );
-    await refreshTeam();
-    return version;
+  }
+  /** Publish ops directly (urgent changes). */
+  async function publish(ops, summary = "") {
+    try {
+      return await publishChanges(current.current.team.version, ops, summary);
+    } finally {
+      await Promise.all([refreshTeam(), refreshDraft()]);
+    }
+  }
+  async function addDraft(ops) {
+    await addToDraft(ops);
+    await refreshDraft();
+  }
+  async function removeDraft(ids) {
+    await removeFromDraft(ids);
+    await refreshDraft();
+  }
+  /** Publish the draft (or only the given items). */
+  async function publishFromDraft(ids = null, summary = "") {
+    try {
+      return await publishDraft(current.current.team.version, ids, summary);
+    } finally {
+      await Promise.all([refreshTeam(), refreshDraft()]);
+    }
   }
   useEffect(() => {
     if (!ready || !linked) return;
     refreshTeam();
-    return watchVersion((version) => {
+    refreshDraft();
+    return watchVersion(({ version, draftVersion }) => {
       if (version !== current.current.team?.version) refreshTeam();
+      if (draftVersion !== draftRef.current?.version) refreshDraft();
     });
-  }, [ready, linked]);
+  }, [ready, linked, manager]);
   useEffect(() => {
     if (!ready) return;
     registerRefresh().catch(() => {});
@@ -186,6 +221,10 @@ export function AppProvider({ children }) {
         refreshTeam,
         linkEmployee,
         publish,
+        draft: manager ? draft : null,
+        addDraft,
+        removeDraft,
+        publishFromDraft,
       }}
     >
       {children}

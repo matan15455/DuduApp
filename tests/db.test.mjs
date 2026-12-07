@@ -2,12 +2,19 @@
 // minimal stand-in for Supabase's auth schema and roles.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { employeeDay } from "../src/lib/team.js";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const migration = read("../supabase/migrations/20261207000000_team.sql");
+// All migrations in order, as Supabase applies them.
+const migration = readdirSync(
+  new URL("../supabase/migrations/", import.meta.url),
+)
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .map((f) => read(`../supabase/migrations/${f}`))
+  .join("\n");
 const seed = read("../supabase/seed.sql");
 
 const SUPABASE_STUB = `
@@ -264,4 +271,106 @@ test("turning dev mode off blocks identity picking and past rotation edits", asy
     ]),
     /past_rotation/,
   );
+});
+
+const op = (ids, over = {}) => ({
+  kind: "assignment.set",
+  date: "2026-12-07",
+  slot: "morning",
+  owner: ids["דודו"],
+  filledBy: null,
+  reason: "vacation",
+  ...over,
+});
+
+test("draft is shared by managers and closed to workers", async () => {
+  const { as, rpc, ids } = await setup();
+  await as("בני");
+  await rejects(
+    rpc("select public.draft_add($1)", [JSON.stringify([op(ids)])]),
+    /forbidden/,
+  );
+  await rejects(rpc("select public.draft_snapshot()"), /forbidden/);
+
+  await as("עומרי");
+  await rpc("select public.draft_add($1)", [JSON.stringify([op(ids)])]);
+  await as("צביקה");
+  let draft = (await rpc("select public.draft_snapshot() as d")).d;
+  assert.equal(draft.ops.length, 1);
+  assert.equal(draft.ops[0].author, ids["עומרי"]);
+  // A newer change to the same position replaces the older one.
+  await rpc("select public.draft_add($1)", [
+    JSON.stringify([op(ids, { filledBy: ids["נגב"] })]),
+  ]);
+  draft = (await rpc("select public.draft_snapshot() as d")).d;
+  assert.equal(draft.ops.length, 1);
+  assert.equal(draft.ops[0].op.filledBy, ids["נגב"]);
+  assert.equal(draft.ops[0].author, ids["צביקה"]);
+  assert.equal(Number(draft.version), 2);
+});
+
+test("invalid ops are rejected when drafted, not at publish time", async () => {
+  const { as, rpc, ids } = await setup();
+  await as("עומרי");
+  await rejects(
+    rpc("select public.draft_add($1)", [
+      JSON.stringify([op(ids, { slot: "dawn" })]),
+    ]),
+    /slot/,
+  );
+  await rejects(
+    rpc("select public.draft_add($1)", [
+      JSON.stringify([op(ids, { start: "25:00", end: "07:00" })]),
+    ]),
+    /hhmm/,
+  );
+  await rejects(
+    rpc("select public.draft_add($1)", [
+      JSON.stringify([{ kind: "drop.table" }]),
+    ]),
+    /unknown_op/,
+  );
+});
+
+test("publishing the draft applies it, empties it and bumps both versions", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("עומרי");
+  await rpc("select public.draft_add($1)", [
+    JSON.stringify([
+      op(ids, { filledBy: ids["נגב"] }),
+      op(ids, { date: "2026-12-08", reason: "sick" }),
+    ]),
+  ]);
+  const draft = (await rpc("select public.draft_snapshot() as d")).d;
+  // Publish only the first item.
+  await rpc("select public.publish_draft(0, $1)", [[draft.ops[0].id]]);
+  let after = (await rpc("select public.draft_snapshot() as d")).d;
+  assert.equal(after.ops.length, 1);
+  assert.equal(Number((await snapshot()).version), 1);
+  // Then the rest.
+  await rpc("select public.publish_draft(1)");
+  after = (await rpc("select public.draft_snapshot() as d")).d;
+  assert.equal(after.ops.length, 0);
+  const team = await snapshot();
+  assert.equal(Number(team.version), 2);
+  assert.equal(team.assignments.length, 2);
+  await rejects(rpc("select public.publish_draft(2)"), /empty_draft/);
+});
+
+test("a draft item is marked stale when the official schedule changed after it", async () => {
+  const { as, rpc, ids } = await setup();
+  await as("עומרי");
+  await rpc("select public.draft_add($1)", [
+    JSON.stringify([op(ids), op(ids, { date: "2026-12-09" })]),
+  ]);
+  // Zvika handles an emergency on the same position directly.
+  await as("צביקה");
+  await rpc("select public.publish_changes(0, $1)", [
+    JSON.stringify([op(ids, { filledBy: ids["אלעד"], reason: "sick" })]),
+  ]);
+  const draft = (await rpc("select public.draft_snapshot() as d")).d;
+  const stale = Object.fromEntries(draft.ops.map((o) => [o.op.date, o.stale]));
+  assert.deepEqual(stale, { "2026-12-07": true, "2026-12-09": false });
+  // Publishing with the old version is rejected rather than overwriting.
+  await rejects(rpc("select public.publish_draft(0)"), /version_conflict/);
 });

@@ -71,7 +71,15 @@ export default function Calendar() {
           <Row style={{ flexShrink: 0, zIndex: 2 }}>
             {/* Personal import writes local overrides; the team import
                 (managers, into the draft) replaces it in phase 2. */}
-            {!team && (
+            {team ? (
+              // In team mode the share tab is hidden; it opens from here.
+              <Button
+                title="שיתוף"
+                icon="share"
+                style={{ minWidth: 96, flexShrink: 0 }}
+                onPress={() => router.navigate("/share")}
+              />
+            ) : (
               <Button
                 title="ייבוא"
                 icon="upload"

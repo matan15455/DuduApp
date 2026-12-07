@@ -21,6 +21,8 @@ const messages = {
   version_conflict: "הסידור עודכן בינתיים. רענן ונסה שוב.",
   unknown_employee: "העובד לא נמצא.",
   past_rotation: "אפשר לשנות סבב רק מהיום והלאה.",
+  empty_draft: "אין שינויים בטיוטה.",
+  unknown_extra: "המשמרת המיוחדת כבר הוסרה.",
 };
 
 async function call(fn, args) {
@@ -54,15 +56,34 @@ export const publishChanges = (expected, ops, summary = "") =>
     p_summary: summary,
   });
 
-/** Calls onVersion whenever anyone publishes. Returns an unsubscribe. */
-export function watchVersion(onVersion) {
+/** Managers only: the shared draft, {version, ops: [{id, op, author, stale}]}. */
+export const fetchDraft = () => call("draft_snapshot");
+export const addToDraft = (ops) => call("draft_add", { p_ops: ops });
+export const removeFromDraft = (ids) => call("draft_remove", { p_ids: ids });
+/** Publishes the given draft items, or the whole draft when ids is null. */
+export const publishDraft = (expected, ids = null, summary = "") =>
+  call("publish_draft", {
+    p_expected: expected,
+    p_ids: ids,
+    p_summary: summary,
+  });
+
+/**
+ * Calls onChange({version, draftVersion}) whenever anyone publishes or edits
+ * the draft. Returns an unsubscribe.
+ */
+export function watchVersion(onChange) {
   if (!supabase) return () => {};
   const channel = supabase
     .channel("sync-state")
     .on(
       "postgres_changes",
       { event: "UPDATE", schema: "public", table: "sync_state" },
-      (payload) => onVersion(Number(payload.new.version)),
+      (payload) =>
+        onChange({
+          version: Number(payload.new.version),
+          draftVersion: Number(payload.new.draft_version),
+        }),
     )
     .subscribe();
   return () => {

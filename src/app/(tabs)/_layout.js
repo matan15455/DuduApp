@@ -5,18 +5,25 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../../state/AppProvider";
 import { T } from "../../components/ui";
+import { attentionCount } from "../../lib/ops";
 const tabs = {
   index: ["לוח", "calendar"],
   team: ["צוות", "users"],
+  manage: ["ניהול", "clipboard"],
   check: ["האם אני פנוי", "search"],
   share: ["שיתוף", "share"],
   settings: ["הגדרות", "settings"],
 };
 function TabBar({ state, emitter, navigateToTab }) {
-  const { theme, team } = useApp(),
+  const { theme, team, draft, today } = useApp(),
     insets = useSafeAreaInsets();
-  // The team tab exists only when linked to a team.
-  const hidden = (name) => name === "team" && !team;
+  // Team mode: team tab for all, manage for managers; share moves into the
+  // calendar header to keep the bar at five tabs.
+  const hidden = (name) =>
+    (name === "team" && !team) ||
+    (name === "manage" && !team?.manager) ||
+    (name === "share" && !!team);
+  const badge = attentionCount(team, draft, today);
   return (
     <View
       style={{
@@ -61,11 +68,33 @@ function TabBar({ state, emitter, navigateToTab }) {
                 backgroundColor: active ? theme.accentSoft : "transparent",
               }}
             >
-              <Feather
-                name={icon}
-                size={21}
-                color={active ? theme.accent : theme.muted}
-              />
+              <View>
+                <Feather
+                  name={icon}
+                  size={21}
+                  color={active ? theme.accent : theme.muted}
+                />
+                {route.name === "manage" && badge > 0 && (
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: -5,
+                      right: -12,
+                      minWidth: 18,
+                      height: 18,
+                      paddingHorizontal: 4,
+                      borderRadius: 9,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: theme.danger,
+                    }}
+                  >
+                    <T size={11} weight="bold" style={{ color: "#FFF" }}>
+                      {badge > 99 ? "99+" : badge}
+                    </T>
+                  </View>
+                )}
+              </View>
               <T
                 size={12}
                 weight="bold"
@@ -92,6 +121,7 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="team" />
+      <Tabs.Screen name="manage" />
       <Tabs.Screen name="check" />
       <Tabs.Screen name="share" />
       <Tabs.Screen name="settings" />
