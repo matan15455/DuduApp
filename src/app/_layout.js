@@ -81,6 +81,7 @@ function Navigator() {
         <Stack.Screen name="history" />
         <Stack.Screen name="employees" />
         <Stack.Screen name="employee" />
+        <Stack.Screen name="team-import" />
         <Stack.Screen
           name="day"
           options={{

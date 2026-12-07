@@ -79,6 +79,14 @@ export function importSetupError() {
 }
 
 export async function pickSchedule(months = 1) {
+  const picked = await pickWorkbook((bytes) =>
+    extractSchedule(bytes, new Date(), months),
+  );
+  return picked && { ...picked.result, fileName: picked.fileName };
+}
+
+/** Lets the user pick an .xlsx and runs read(bytes) on it; null if canceled. */
+export async function pickWorkbook(read) {
   if (!requireOptionalNativeModule("ExpoDocumentPicker"))
     throw new Error("נדרשת בניית פיתוח חדשה כדי להוסיף את בוחר הקבצים.");
   const DocumentPicker = require("expo-document-picker");
@@ -95,10 +103,7 @@ export async function pickSchedule(months = 1) {
     if (!/\.xlsx$/i.test(asset.name))
       throw new Error("בחר קובץ Excel בסיומת xlsx.");
     if (file.size > 5 * 1024 * 1024) throw new Error("בחר קובץ עד 5MB.");
-    return {
-      ...extractSchedule(await file.bytes(), new Date(), months),
-      fileName: asset.name,
-    };
+    return { result: read(await file.bytes()), fileName: asset.name };
   } finally {
     // Delete only the picker-owned cache copy, never the user's source file.
     if (
@@ -118,6 +123,50 @@ export async function pickSchedule(months = 1) {
 async function recognizeBatch(source, data, signal) {
   const setupError = importSetupError();
   if (setupError) throw new Error(setupError);
+  const body = await requestRecognition(
+    {
+      entries: source.entries.map(({ day, base, change, red }) => ({
+        day,
+        base,
+        change,
+        red,
+      })),
+    },
+    importToken(),
+    signal,
+  );
+  return reviewResponse(source, body, data);
+}
+
+/** True when the Worker URL is configured (team mode needs no app token). */
+export const importAvailable = () =>
+  importSetupError() !== "שירות הייבוא טרם הוגדר";
+
+/**
+ * Sends unclear cells for one employee to the Worker, authenticated with the
+ * manager's Supabase session. Respects the Worker's 35-entry and 3-per-minute
+ * limits. Resolves to the Worker's {entries} suggestions.
+ */
+export async function suggestForEmployee(employee, entries, token, signal) {
+  const result = [];
+  for (let offset = 0; offset < entries.length; offset += 35) {
+    if (offset) await pause(21000, signal);
+    const body = await requestRecognition(
+      {
+        employee,
+        entries: entries
+          .slice(offset, offset + 35)
+          .map(({ day, base, change, red }) => ({ day, base, change, red })),
+      },
+      token,
+      signal,
+    );
+    result.push(...(body?.entries || []));
+  }
+  return { entries: result };
+}
+
+async function requestRecognition(payload, token, signal) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort);
@@ -130,16 +179,9 @@ async function recognizeBatch(source, data, signal) {
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${importToken()}`,
+        Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({
-        entries: source.entries.map(({ day, base, change, red }) => ({
-          day,
-          base,
-          change,
-          red,
-        })),
-      }),
+      body: JSON.stringify(payload),
     });
     if (!response.ok) {
       let detail = "";
@@ -161,7 +203,7 @@ async function recognizeBatch(source, data, signal) {
         gemini_invalid_output:
           "הזיהוי לא תאם לתאריכים או למבנה הנדרש. הלוח לא שונה.",
         gemini_network: "השרת לא הצליח להשלים את החיבור ל־Gemini.",
-        unauthorized: "אסימון הגישה באפליקציה אינו תואם לשרת.",
+        unauthorized: "אין הרשאה לייבוא. הייבוא זמין לאחראי משמרות בלבד.",
         setup: "חיבור השרת טרם הושלם.",
         rate_limit: "נשלחו יותר מדי בקשות. המתן דקה ונסה שוב.",
         timeout: "הזיהוי ארך זמן רב מדי.",
@@ -171,7 +213,7 @@ async function recognizeBatch(source, data, signal) {
         messages[detail] || `הזיהוי לא הושלם (${response.status}).`,
       );
     }
-    return reviewResponse(source, await response.json(), data);
+    return await response.json();
   } catch (error) {
     if (controller.signal.aborted)
       throw new Error(signal?.aborted ? "בוטל" : "הזיהוי ארך זמן רב מדי.");

@@ -64,8 +64,11 @@ function redFill(cell) {
   return r >= 160 && r > g * 1.6 && r > b * 1.6;
 }
 
-function extractSheet(bytes, sheetName, year, month) {
-  const book = XLSX.read(bytes, {
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Parsing a sheet is the slow part; a team import reads each sheet once.
+function readSheet(bytes, sheetName, cache) {
+  if (cache?.has(sheetName)) return cache.get(sheetName);
+  const sheet = XLSX.read(bytes, {
     type: "array",
     sheets: [sheetName],
     cellStyles: true,
@@ -73,18 +76,27 @@ function extractSheet(bytes, sheetName, year, month) {
     cellFormula: true,
     cellHTML: false,
     sheetRows: 251,
-  });
-  const sheet = book.Sheets[sheetName];
+  }).Sheets[sheetName];
+  cache?.set(sheetName, sheet);
+  return sheet;
+}
+
+/**
+ * One employee's block in a month sheet: the name (any alias, optionally
+ * with a number suffix) under date/day/shift label rows in the same column.
+ */
+function extractSheet(bytes, sheetName, year, month, aliases, label, cache) {
+  const sheet = readSheet(bytes, sheetName, cache);
+  const nameRe = new RegExp(
+    `^(?:${aliases.map((a) => escape(compact(a))).join("|")})(?:\\d+)?$`,
+  );
   const bounds = XLSX.utils.decode_range(
     sheet["!fullref"] || sheet["!ref"] || "A1",
   );
   if (bounds.e.r > 249 || bounds.e.c > 99)
     throw new Error("הגיליון גדול מהמבנה הנתמך (250 שורות ו־100 עמודות).");
   const people = Object.keys(sheet).filter((address) => {
-    if (
-      address.startsWith("!") ||
-      !/^דודו(?:\d+)?$/.test(compact(sheet[address]?.v))
-    )
+    if (address.startsWith("!") || !nameRe.test(compact(sheet[address]?.v)))
       return false;
     const position = XLSX.utils.decode_cell(address);
     // His name can also appear as someone else's backup. Only a labelled
@@ -96,14 +108,14 @@ function extractSheet(bytes, sheetName, year, month) {
   });
   if (people.length !== 1)
     throw new Error(
-      "לא נמצאה שורה יחידה בשם דודו. ודא שהשם מופיע פעם אחת בגיליון.",
+      `לא נמצאה שורה יחידה בשם ${label}. ודא שהשם מופיע פעם אחת בגיליון.`,
     );
   const person = XLSX.utils.decode_cell(people[0]);
-  const findRow = (label) => {
+  const findRow = (row) => {
     for (let r = person.r - 1; r >= Math.max(0, person.r - 8); r--) {
-      if (compact(cellAt(sheet, r, person.c).text) === label) return r;
+      if (compact(cellAt(sheet, r, person.c).text) === row) return r;
     }
-    throw new Error(`לא נמצאה שורת ${label} מעל דודו.`);
+    throw new Error(`לא נמצאה שורת ${row} מעל ${label}.`);
   };
   const datesRow = findRow("תאריך"),
     weekdaysRow = findRow("יום"),
@@ -113,7 +125,7 @@ function extractSheet(bytes, sheetName, year, month) {
     weekdaysRow < shiftsRow &&
     shiftsRow < person.r
   ))
-    throw new Error("מבנה השורות של דודו אינו ברור.");
+    throw new Error(`מבנה השורות של ${label} אינו ברור.`);
   const columns = [];
   for (let c = 0; c <= bounds.e.c; c++) {
     if (c === person.c) continue;
@@ -170,7 +182,14 @@ function extractSheet(bytes, sheetName, year, month) {
 
 // Tab order is arbitrary. Accept both "November 26" and "November 2026".
 // Undated/legacy sheets use the current year, never an inferred rollover.
-export function extractSchedule(bytes, now = new Date(), monthsAhead = 1) {
+export function extractSchedule(
+  bytes,
+  now = new Date(),
+  monthsAhead = 1,
+  aliases = ["דודו"],
+  label = aliases[0],
+  cache = undefined,
+) {
   if (bytes.length > 5 * 1024 * 1024) throw new Error("בחר קובץ עד 5MB.");
   if (
     monthsAhead !== null &&
@@ -214,7 +233,7 @@ export function extractSchedule(bytes, now = new Date(), monthsAhead = 1) {
     seenMonths.add(key);
     let entries;
     try {
-      entries = extractSheet(bytes, name, year, month);
+      entries = extractSheet(bytes, name, year, month, aliases, label, cache);
     } catch (error) {
       throw new Error(name + ": " + error.message);
     }
@@ -247,7 +266,7 @@ export function extractSchedule(bytes, now = new Date(), monthsAhead = 1) {
     created: iso(now),
     from: entries[0].day,
     to: entries[entries.length - 1].day,
-    employee: "דודו",
+    employee: label,
     entries,
   };
 }

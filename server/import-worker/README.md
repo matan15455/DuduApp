@@ -17,6 +17,19 @@ npx.cmd wrangler@latest secret put APP_IMPORT_TOKEN --config server/import-worke
 
 לאחר הפריסה תקבל כתובת `workers.dev`. הכנס אותה ל־`EXPO_PUBLIC_IMPORT_URL` בקובץ `.env`, עם `/import` בסוף. עד לחיבור הכתובת והסודות, הייבוא לא יפעל. אין מעבר אוטומטי למפתח מקומי.
 
+### ייבוא צוותי (Supabase)
+
+בגרסת הצוות האפליקציה לא שולחת אסימון קבוע. היא שולחת את ה-session של המשתמש, והשרת מוודא מול Supabase שהוא אחראי משמרות. כדי להפעיל:
+
+```powershell
+npx.cmd wrangler@latest secret put SUPABASE_URL --config server/import-worker/wrangler.jsonc
+npx.cmd wrangler@latest secret put SUPABASE_PUBLISHABLE_KEY --config server/import-worker/wrangler.jsonc
+```
+
+אלה אותם ערכים שיש ב-`.env` של האפליקציה. שניהם ציבוריים, ונשמרים כ-secret רק לנוחות. `APP_IMPORT_TOKEN` נדרש רק לבילדים במצב אישי.
+
+בייבוא צוותי רק תאים לא ברורים נשלחים ל-Gemini. קודים רגילים (ב/צ/ל/ח/בצ/צל) ושעות מפורשות מזוהים במכשיר.
+
 ## 2. בניית האפליקציה
 
 בפרויקט Expo → Environment variables → סביבת `production`:

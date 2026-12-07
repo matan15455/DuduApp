@@ -15,8 +15,7 @@ export async function requestReminders() {
     ios: { allowAlert: true, allowSound: true, allowBadge: false },
   });
   return (
-    result.granted ||
-    result.ios?.status === IosAuthorizationStatus.PROVISIONAL
+    result.granted || result.ios?.status === IosAuthorizationStatus.PROVISIONAL
   );
 }
 let queue = Promise.resolve();
@@ -27,8 +26,7 @@ export function syncReminders(data) {
       const permission = await Notifications.getPermissionsAsync();
       const allowed =
         permission.granted ||
-        permission.ios?.status ===
-          IosAuthorizationStatus.PROVISIONAL;
+        permission.ios?.status === IosAuthorizationStatus.PROVISIONAL;
       await Notifications.cancelAllScheduledNotificationsAsync();
       if (data.reminder.on && !allowed)
         throw new Error(

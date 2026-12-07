@@ -98,6 +98,11 @@ export default function Manage() {
         onPress={() => router.navigate("/team")}
       />
       <Button
+        title="ייבוא סידור מ־Excel"
+        icon="upload"
+        onPress={() => router.push("/team-import")}
+      />
+      <Button
         title="היסטוריית שינויים"
         icon="clock"
         onPress={() => router.push("/history")}

@@ -44,6 +44,13 @@ async function call(fn, args) {
   return data;
 }
 
+/** The signed-in session's JWT, for the import Worker. */
+export async function accessToken() {
+  const { data } = (await supabase?.auth.getSession()) || { data: null };
+  if (!data?.session) throw new TeamError("offline", "אין חיבור לשרת.");
+  return data.session.access_token;
+}
+
 /** Active employees, for the development "who are you" picker. */
 export const fetchRoster = () => call("dev_roster");
 export const claimEmployee = (id) =>

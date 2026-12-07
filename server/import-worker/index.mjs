@@ -61,7 +61,47 @@ async function readInput(request) {
       red: entry.red,
     };
   });
-  return { employee: "דודו", entries };
+  // Older app builds send no name; they only ever imported Dudu.
+  const employee = input.employee ?? "דודו";
+  if (
+    typeof employee !== "string" ||
+    !/^[^\p{Cc}]{1,40}$/u.test(employee.trim())
+  )
+    throw new Error("employee");
+  return { employee: employee.trim(), entries };
+}
+
+/**
+ * Personal builds send the shared app token. Team builds send the user's
+ * Supabase session, accepted only if the database says they are a manager.
+ * Returns the rate-limit key, or null when unauthorized.
+ */
+async function authorize(request, env) {
+  const header = request.headers.get("Authorization") || "";
+  if (
+    /^[a-f0-9]{64}$/.test(env.APP_IMPORT_TOKEN || "") &&
+    header === `Bearer ${env.APP_IMPORT_TOKEN}`
+  )
+    return "dudu-import";
+  const token = header.match(/^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/)?.[1];
+  if (!token || !env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) return null;
+  try {
+    const response = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/is_manager`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: env.SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${token}`,
+      },
+      body: "{}",
+    });
+    return response.ok && (await response.json()) === true
+      ? "team-import"
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export default {
@@ -71,14 +111,13 @@ export default {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     if (
       !env.GEMINI_API_KEY ||
-      !/^[a-f0-9]{64}$/.test(env.APP_IMPORT_TOKEN || "") ||
-      !env.IMPORT_LIMIT
+      !env.IMPORT_LIMIT ||
+      (!/^[a-f0-9]{64}$/.test(env.APP_IMPORT_TOKEN || "") &&
+        !(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY))
     )
       return json({ error: "setup" }, 503);
-    if (
-      request.headers.get("Authorization") !== `Bearer ${env.APP_IMPORT_TOKEN}`
-    )
-      return json({ error: "unauthorized" }, 401);
+    const limitKey = await authorize(request, env);
+    if (!limitKey) return json({ error: "unauthorized" }, 401);
     if (!request.headers.get("Content-Type")?.startsWith("application/json"))
       return json({ error: "input" }, 400);
     let input;
@@ -88,7 +127,7 @@ export default {
       return json({ error: "input" }, error instanceof RangeError ? 413 : 400);
     }
     try {
-      if (!(await env.IMPORT_LIMIT.limit({ key: "dudu-import" })).success)
+      if (!(await env.IMPORT_LIMIT.limit({ key: limitKey })).success)
         return json({ error: "rate_limit" }, 429);
     } catch {
       return json({ error: "unavailable" }, 503);
