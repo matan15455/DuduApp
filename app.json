@@ -52,6 +52,17 @@
                   "systemLarge"
                 ]
               }
+            },
+            {
+              "name": "TeamWidget",
+              "displayName": "הצוות עכשיו",
+              "description": "מי במשמרת עכשיו ומי במשמרת הבאה",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              }
             }
           ]
         }

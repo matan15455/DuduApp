@@ -9,8 +9,10 @@ import {
   relativeDay,
   shortDate,
   shiftStart,
+  teamOf,
 } from "../lib/schedule";
 import { holiday } from "../lib/hebrew";
+import { employeeName, nowAndNext, positions } from "../lib/team";
 
 export function widgetMeta(type) {
   const meta = META[type];
@@ -85,4 +87,64 @@ export function syncWidgets(data) {
       props: { theme: data.theme, expired: true },
     },
   ]);
+  const team = teamOf(data);
+  if (team) {
+    const TeamWidget = require("../widgets/TeamWidget").default;
+    TeamWidget.updateTimeline(teamTimeline(team, data.theme, now));
+  }
+}
+
+const time = (date) =>
+  `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+
+/** One shift group for the team widget: who, and whether someone is missing. */
+function groupProps(team, g, today) {
+  const meta = widgetMeta(g.slot);
+  return {
+    label: META[g.slot].label,
+    symbol: META[g.slot].symbol,
+    fill: meta.vividBg,
+    ink: meta.vividInk,
+    when: `${g.day === today ? "" : `${relativeDay(g.day, today)} `}${time(g.startAt)}–${time(g.endAt)}`,
+    names: g.positions
+      .filter((p) => p.status !== "absent")
+      .map((p) =>
+        p.status === "vacant"
+          ? `חסר (${employeeName(team, p.owner)})`
+          : employeeName(team, p.filledBy),
+      )
+      .join(" · "),
+    gap: g.positions.some((p) => p.status === "vacant"),
+  };
+}
+
+/** Team widget props at a moment: the shift(s) on now and the next one. */
+export function teamWidgetProps(team, theme, at) {
+  const { current, next } = nowAndNext(team, at);
+  const today = iso(at);
+  return {
+    theme,
+    now: current.map((g) => groupProps(team, g, today)),
+    next: next ? groupProps(team, next, today) : null,
+  };
+}
+
+/** Entries at every shift start and end over the next days. */
+export function teamTimeline(team, theme, now, days = 4) {
+  const expiry = new Date(`${addDays(iso(now), days)}T00:00:00`);
+  const moments = new Set([now.getTime()]);
+  for (let n = -1; n <= days; n++) {
+    const day = addDays(iso(now), n);
+    for (const p of positions(team, day))
+      for (const t of [p.startAt, p.endAt])
+        if (t > now && t < expiry) moments.add(t.getTime());
+  }
+  const sorted = [...moments].sort((a, b) => a - b).map((t) => new Date(t));
+  return [
+    ...sorted.map((date) => ({
+      date,
+      props: teamWidgetProps(team, theme, date),
+    })),
+    { date: expiry, props: { theme, expired: true } },
+  ];
 }
