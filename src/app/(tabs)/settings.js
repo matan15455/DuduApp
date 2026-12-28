@@ -16,6 +16,7 @@ import {
   T,
 } from "../../components/ui";
 import TeamHours from "../../components/TeamHours";
+import { crewLabel } from "../../lib/team";
 export default function Settings() {
   const { data, update, theme, notify, team, teamStatus, refreshTeam } =
       useApp(),
@@ -61,7 +62,7 @@ export default function Settings() {
             <T muted>
               {[
                 me?.role === "manager" ? "אחראי משמרות" : "עובד",
-                crew?.name || "",
+                crewLabel(crew),
               ]
                 .filter(Boolean)
                 .join(" · ")}

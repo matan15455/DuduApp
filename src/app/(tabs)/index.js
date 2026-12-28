@@ -7,6 +7,7 @@ import { addDays, addMonth, META, parse, shortDate } from "../../lib/schedule";
 import { hebrewDate } from "../../lib/hebrew";
 import { Button, Card, Row, s, Screen, T } from "../../components/ui";
 import CalendarPage from "../../components/CalendarPage";
+import { BackupBadge, Legend } from "../../components/bits";
 
 function LegendItem({ type }) {
   const meta = META[type];
@@ -208,6 +209,11 @@ export default function Calendar() {
           </ScrollView>
         )}
       </View>
+      {team && (
+        <View style={{ flexShrink: 0, paddingHorizontal: 4 }}>
+          <Legend />
+        </View>
+      )}
       <Modal
         visible={legendOpen}
         transparent
@@ -275,6 +281,8 @@ export default function Calendar() {
                   "morningAfternoon",
                   "afternoonNight",
                   "special",
+                  // Team mode: a work day not worked.
+                  ...(team ? ["absent"] : []),
                 ].map((type) => (
                   <LegendItem key={type} type={type} />
                 ))}
@@ -292,6 +300,16 @@ export default function Calendar() {
                   משמרת כפולה
                 </T>
               </Row>
+              {team && (
+                <Row style={{ justifyContent: "center", gap: 8 }}>
+                  <View style={{ width: 20, height: 20 }}>
+                    <BackupBadge size={20} />
+                  </View>
+                  <T size={14} weight="bold">
+                    יום שבו אתה מגבה
+                  </T>
+                </Row>
+              )}
             </Card>
           </Pressable>
         </Pressable>

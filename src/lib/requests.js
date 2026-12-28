@@ -4,7 +4,7 @@ import { shortDate } from "./schedule.js";
 import { absenceImpact, employeeName, positions } from "./team.js";
 
 export const ABSENCE_REASONS = {
-  vacation: "חופשה",
+  vacation: "היעדרות",
   reserve: "מילואים",
   other: "היעדרות",
 };
@@ -36,7 +36,9 @@ export function absenceItems(team, id, from, to) {
 
 /** One of the employee's own shifts on a day, as a request item. */
 export function ownItem(team, id, day) {
-  const p = positions(team, day).find((x) => x.owner === id);
+  const p = positions(team, day).find(
+    (x) => x.owner === id && x.filledBy === id,
+  );
   return p
     ? { date: day, slot: p.slot, owner: id, needsCover: p.needsCover }
     : null;

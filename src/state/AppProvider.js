@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { AppState, useColorScheme } from "react-native";
 import { initialData, iso, teamOf } from "../lib/schedule";
+import { draftKey } from "../lib/ops";
 import { dark, light } from "../theme";
 import { readData, saveData } from "../services/storage";
 import { syncReminders } from "../services/notifications";
@@ -41,6 +42,9 @@ export function AppProvider({ children }) {
   const [teamStatus, setTeamStatus] = useState("idle");
   // Managers only: the shared draft {version, ops}.
   const [draft, setDraft] = useState(null);
+  const draftQueue = useRef(Promise.resolve()),
+    draftPending = useRef(0),
+    localSeq = useRef(0);
   // {version, mine, open} — requests involving me (open: all, for managers).
   const [requests, setRequests] = useState(null);
   const requestsRef = useRef(null);
@@ -169,38 +173,108 @@ export function AppProvider({ children }) {
       await Promise.all([refreshRequests(), refreshTeam()]);
     }
   }
-  function refreshDraft() {
+  // Draft edits show at once (optimistic) and reach the server in order in
+  // the background. While any are on their way, server refreshes wait, so a
+  // stale copy never overwrites what the manager just did.
+  function refreshDraft(force = false) {
     if (!current.current.team?.manager) return Promise.resolve();
+    if (draftPending.current && !force) return Promise.resolve();
     return fetchDraft().then(
       (next) => {
+        if (draftPending.current && !force) return;
         draftRef.current = next;
         setDraft(next);
       },
       () => {},
     );
   }
+  function setLocalDraft(change) {
+    const next = change(draftRef.current || { version: null, ops: [] });
+    draftRef.current = next;
+    setDraft(next);
+  }
+  /** Runs draft writes one after another; refreshes once all are done. */
+  function enqueueDraft(task) {
+    draftPending.current++;
+    const run = draftQueue.current
+      .catch(() => {})
+      .then(task)
+      .catch(async (e) => {
+        // Show the server's real state again, then report the failure.
+        draftPending.current = 0;
+        await refreshDraft(true);
+        throw e;
+      })
+      .finally(() => {
+        if (draftPending.current > 0) draftPending.current--;
+        if (!draftPending.current) refreshDraft(true);
+      });
+    draftQueue.current = run;
+    return run;
+  }
   /** Publish ops directly (urgent changes). */
   async function publish(ops, summary = "") {
+    await draftQueue.current.catch(() => {});
     try {
       return await publishChanges(current.current.team.version, ops, summary);
     } finally {
-      await Promise.all([refreshTeam(), refreshDraft()]);
+      await Promise.all([refreshTeam(), refreshDraft(true)]);
     }
   }
-  async function addDraft(ops) {
-    await addToDraft(ops);
-    await refreshDraft();
+  function addDraft(ops) {
+    setLocalDraft((d) => {
+      let list = d.ops;
+      for (const op of ops) {
+        const key = draftKey(op);
+        if (key) list = list.filter((x) => draftKey(x.op) !== key);
+        list = [
+          ...list,
+          {
+            id: `local-${++localSeq.current}`,
+            op,
+            author: me,
+            stale: false,
+            local: true,
+          },
+        ];
+      }
+      return { ...d, ops: list };
+    });
+    return enqueueDraft(() => addToDraft(ops));
   }
-  async function removeDraft(ids) {
-    await removeFromDraft(ids);
-    await refreshDraft();
+  function removeDraft(ids) {
+    const gone = (draftRef.current?.ops || []).filter((x) =>
+      ids.includes(x.id),
+    );
+    setLocalDraft((d) => ({
+      ...d,
+      ops: d.ops.filter((x) => !ids.includes(x.id)),
+    }));
+    return enqueueDraft(async () => {
+      let real = gone.filter((x) => !x.local).map((x) => x.id);
+      // Items added a moment ago have no server id yet: find them by key.
+      const keys = new Set(
+        gone.filter((x) => x.local).map((x) => draftKey(x.op)),
+      );
+      if (keys.size) {
+        const server = await fetchDraft();
+        real = [
+          ...real,
+          ...server.ops
+            .filter((x) => keys.has(draftKey(x.op)))
+            .map((x) => x.id),
+        ];
+      }
+      if (real.length) await removeFromDraft(real);
+    });
   }
   /** Publish the draft (or only the given items). */
   async function publishFromDraft(ids = null, summary = "") {
+    await draftQueue.current.catch(() => {});
     try {
       return await publishDraft(current.current.team.version, ids, summary);
     } finally {
-      await Promise.all([refreshTeam(), refreshDraft()]);
+      await Promise.all([refreshTeam(), refreshDraft(true)]);
     }
   }
   useEffect(() => {

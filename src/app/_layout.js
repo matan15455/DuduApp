@@ -94,11 +94,13 @@ function Navigator() {
         <Stack.Screen name="request" />
         <Stack.Screen name="request-new" />
         <Stack.Screen name="extra" />
+        <Stack.Screen name="employee-day" />
         <Stack.Screen
           name="day"
           options={{
             presentation: "formSheet",
-            sheetAllowedDetents: [0.9, 1],
+            // Opens at two thirds; drag up for more (e.g. a long note).
+            sheetAllowedDetents: [0.65, 0.95],
             sheetGrabberVisible: true,
             sheetCornerRadius: 30,
           }}

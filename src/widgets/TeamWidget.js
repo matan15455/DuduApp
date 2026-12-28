@@ -21,8 +21,7 @@ const TeamWidget = (props, environment) => {
     props.theme === "dark" ||
     (props.theme === "system" && environment.colorScheme === "dark");
   const ink = dark ? "#F2F0EC" : "#1B1A17",
-    bg = dark ? "#1E2127" : "#FAF8F4",
-    danger = dark ? "#FF6B6B" : "#C62828";
+    bg = dark ? "#1E2127" : "#FAF8F4";
   const fullColor =
     !environment.widgetRenderingMode ||
     environment.widgetRenderingMode === "fullColor";
@@ -87,7 +86,7 @@ const TeamWidget = (props, environment) => {
       <Text
         modifiers={[
           font({ size: big ? 16 : 14, weight: "semibold" }),
-          foregroundStyle(g.gap ? danger : fullColor ? g.ink : ink),
+          foregroundStyle(fullColor ? g.ink : ink),
           lineLimit(2),
           minimumScaleFactor(0.7),
         ]}

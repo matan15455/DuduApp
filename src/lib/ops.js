@@ -1,22 +1,15 @@
 // Schedule change operations: built by the manager UI, previewed locally on
 // top of the official schedule, and applied on the server by _apply_op().
 import { addDays, DOW, META, parse, shortDate } from "./schedule.js";
-import { dayRoster, employeeName, positionKey, vacancies } from "./team.js";
+import { crewLabel, dayRoster, employeeName, positionKey } from "./team.js";
 
-/** How far ahead the manager screen looks for gaps. */
-export const ATTENTION_DAYS = 30;
-
-/** Badge count for managers: official gaps soon plus pending draft items. */
-export function attentionCount(team, draft, today) {
-  if (!team?.manager) return 0;
-  return (
-    vacancies(team, today, addDays(today, ATTENTION_DAYS)).length +
-    (draft?.ops.length || 0)
-  );
+/** Badge count for managers: pending draft items (requests are added by the tab bar). */
+export function attentionCount(team, draft) {
+  return team?.manager ? draft?.ops.length || 0 : 0;
 }
 
 export const REASONS = {
-  vacation: "חופשה",
+  vacation: "היעדרות",
   sick: "מחלה",
   reserve: "מילואים",
   swap: "החלפה",
@@ -68,6 +61,7 @@ export function applyOps(team, ops) {
   );
   let extras = team.extras;
   let crews = team.crews;
+  let days = team.days || [];
   for (const op of ops) {
     if (op.kind === "assignment.set" || op.kind === "assignment.clear") {
       const key = positionKey(op.date, op.slot, op.owner);
@@ -86,7 +80,23 @@ export function applyOps(team, ops) {
       extras = [...extras, { id: `draft-${extras.length}`, ...op }];
     else if (op.kind === "extra.remove")
       extras = extras.filter((x) => x.id !== op.id);
-    else if (op.kind === "rotation.set")
+    else if (op.kind === "day.set" || op.kind === "day.clear") {
+      days = days.filter(
+        (d) => !(d.date === op.date && d.employeeId === op.employeeId),
+      );
+      if (op.kind === "day.set")
+        days = [
+          ...days,
+          {
+            date: op.date,
+            employeeId: op.employeeId,
+            type: op.type,
+            start: op.start || null,
+            end: op.end || null,
+            covers: op.covers || null,
+          },
+        ];
+    } else if (op.kind === "rotation.set")
       crews = crews.map((c) =>
         c.id !== op.crewId
           ? c
@@ -99,7 +109,13 @@ export function applyOps(team, ops) {
             },
       );
   }
-  return { ...team, assignments: [...assignments.values()], extras, crews };
+  return {
+    ...team,
+    assignments: [...assignments.values()],
+    extras,
+    crews,
+    days,
+  };
 }
 
 const when = (op) =>
@@ -121,7 +137,7 @@ export function describeOp(team, op) {
         when: when(op),
         text: op.filledBy
           ? `${name(op.filledBy)} מגבה את ${name(op.owner)}${why}${hours}`
-          : `${name(op.owner)} נעדר${why} · עדיין בלי מגבה`,
+          : `${name(op.owner)} לא עובד${why}`,
         vacancy: !op.filledBy,
       };
     }
@@ -134,11 +150,21 @@ export function describeOp(team, op) {
       };
     case "extra.remove":
       return { when: "", text: "ביטול משמרת מיוחדת" };
+    case "day.set":
+      return {
+        when: `${DOW[parse(op.date).getDay()]} ${shortDate(op.date)}`,
+        text: `${name(op.employeeId)}: ${META[op.type]?.label || ""}${op.type === "special" ? ` ${op.start}–${op.end}` : ""}${op.covers ? ` (במקום ${name(op.covers)})` : ""}`,
+      };
+    case "day.clear":
+      return {
+        when: `${DOW[parse(op.date).getDay()]} ${shortDate(op.date)}`,
+        text: `${name(op.employeeId)}: חזרה לסבב`,
+      };
     case "rotation.set": {
       const crew = team.crews.find((c) => c.id === op.crewId);
       return {
         when: `מ־${shortDate(op.from)}`,
-        text: `${crew?.name || ""}: סבב חדש, בוקר ראשון ב־${shortDate(op.anchor)}`,
+        text: `${crewLabel(crew)}: סבב חדש, בוקר ראשון ב־${shortDate(op.anchor)}`,
       };
     }
     default:
@@ -221,6 +247,20 @@ export function describeAudit(team, a) {
       return { when: "", text: `שינוי הרכב: ${name(a.key)}` };
     case "settings":
       return { when: "", text: "עודכנו שעות המשמרות" };
+    case "day": {
+      const row = a.after || a.before;
+      const op = a.after
+        ? {
+            kind: "day.set",
+            date: row.date,
+            employeeId: row.employee_id,
+            type: row.type,
+            start: row.start_time,
+            end: row.end_time,
+          }
+        : { kind: "day.clear", date: row.date, employeeId: row.employee_id };
+      return describeOp(team, op);
+    }
     default:
       return { when: "", text: a.entity };
   }
@@ -256,4 +296,45 @@ export function teamShareText(team, from, to) {
     days.push(lines.join("\n"));
   }
   return `סידור הצוות: ${shortDate(from)}–${shortDate(to)}\n\n${days.join("\n\n")}`;
+}
+
+/**
+ * Manager's manual edit: this employee's day is exactly `type` (with hours for
+ * "special"). Nothing else changes and nothing is inferred.
+ */
+export const dayOp = (id, day, type, start = "", end = "", covers = null) => ({
+  kind: "day.set",
+  date: day,
+  employeeId: id,
+  type,
+  ...(type === "special" ? { start, end } : {}),
+  // Set when this day is a backup for someone marked absent.
+  ...(covers ? { covers } : {}),
+});
+/** Remove the manual setting: the employee is back on the rotation. */
+export const clearDayOp = (id, day) => ({
+  kind: "day.clear",
+  date: day,
+  employeeId: id,
+});
+
+/**
+ * The draft key of an op: one pending change per key. Must match the
+ * server's _op_key() so local (optimistic) edits replace the same items.
+ */
+export function draftKey(op) {
+  switch (op?.kind) {
+    case "assignment.set":
+    case "assignment.clear":
+      return `a|${op.date}|${op.slot}|${op.owner}`;
+    case "rotation.set":
+      return `r|${op.crewId}|${op.from}`;
+    case "extra.remove":
+      return `x|${op.id}`;
+    case "day.set":
+    case "day.clear":
+      return `d|${op.date}|${op.employeeId}`;
+    default:
+      return null;
+  }
 }

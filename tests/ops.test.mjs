@@ -1,4 +1,5 @@
 import test from "node:test";
+import { addDays } from "../src/lib/schedule.js";
 import assert from "node:assert/strict";
 import {
   affectedEmployees,
@@ -9,8 +10,16 @@ import {
   describeOp,
   hoursOp,
   resetOp,
+  clearDayOp,
+  dayOp,
+  draftKey,
 } from "../src/lib/ops.js";
-import { employeeDay, positions, vacancies } from "../src/lib/team.js";
+import {
+  dayRoster,
+  employeeDay,
+  positions,
+  vacancies,
+} from "../src/lib/team.js";
 
 const A = "2026-12-06";
 const team = {
@@ -83,10 +92,10 @@ test("descriptions name people, reasons and missing cover", () => {
   const p = duduMorning();
   assert.match(
     describeOp(team, assignOp(p, "beni", "vacation")).text,
-    /בני מגבה את דודו \(חופשה\)/,
+    /בני מגבה את דודו \(היעדרות\)/,
   );
   const gap = describeOp(team, assignOp(p, null, "sick"));
-  assert.match(gap.text, /דודו נעדר \(מחלה\)/);
+  assert.match(gap.text, /דודו לא עובד \(מחלה\)/);
   assert.equal(gap.vacancy, true);
   assert.match(describeOp(team, resetOp(p)).text, /חזרה לסידור הרגיל/);
   assert.match(
@@ -126,7 +135,7 @@ test("audit rows describe the new state and what it was before", () => {
     after: row("beni"),
   });
   assert.match(d.text, /בני מגבה את דודו/);
-  assert.match(d.was, /דודו נעדר/);
+  assert.match(d.was, /דודו לא עובד/);
   const first = describeAudit(team, {
     entity: "assignment",
     before: null,
@@ -153,4 +162,79 @@ test("team share text lists each shift, cover and gaps without reasons", () => {
     A,
   );
   assert.match(covered, /בוקר: בני \(במקום דודו\)/);
+});
+
+// Manual days: exactly what the manager chose, nothing inferred.
+test("a manual day sets only that employee, with no cover or extras", () => {
+  const night = applyOps(team, [dayOp("dudu", A, "night")]);
+  const d = employeeDay(night, "dudu", A);
+  assert.equal(d.type, "night");
+  assert.equal(d.hours, "22:00–06:00");
+  assert.equal(d.manual, true);
+  assert.equal(night.assignments.length, 0);
+  assert.equal(night.extras.length, 0);
+  // Beni keeps his afternoon; nobody covers anybody.
+  assert.equal(employeeDay(night, "beni", A).type, "afternoon");
+  assert.deepEqual(employeeDay(night, "beni", A).covering, []);
+  // Dudu's own morning shows him as not working there, and is not a gap.
+  const morning = positions(night, A).find(
+    (p) => p.owner === "dudu" && p.slot === "morning",
+  );
+  assert.equal(morning.status, "absent");
+  assert.deepEqual(vacancies(night, A, A), []);
+  // He is listed in the night slot.
+  assert.ok(
+    positions(night, A).some(
+      (p) => p.slot === "night" && p.filledBy === "dudu",
+    ),
+  );
+});
+
+test("manual doubles, off and custom hours; clearing goes back to the rotation", () => {
+  const dbl = applyOps(team, [dayOp("dudu", A, "morningAfternoon")]);
+  assert.equal(employeeDay(dbl, "dudu", A).type, "morningAfternoon");
+  assert.equal(employeeDay(dbl, "beni", A).type, "afternoon");
+  const off = applyOps(team, [dayOp("dudu", A, "off")]);
+  assert.equal(employeeDay(off, "dudu", A).work, false);
+  const special = applyOps(team, [
+    dayOp("dudu", A, "special", "11:00", "19:00"),
+  ]);
+  assert.equal(employeeDay(special, "dudu", A).hours, "11:00–19:00");
+  const back = applyOps(special, [clearDayOp("dudu", A)]);
+  assert.equal(employeeDay(back, "dudu", A).type, "morning");
+  assert.equal(employeeDay(back, "dudu", A).manual, false);
+  assert.match(describeOp(team, dayOp("dudu", A, "night")).text, /דודו: לילה/);
+  assert.match(describeOp(team, clearDayOp("dudu", A)).text, /חזרה לסבב/);
+});
+
+test("the day view lists a manually moved employee only where they work", () => {
+  const night = applyOps(team, [dayOp("dudu", A, "night")]);
+  const roster = dayRoster(night, A);
+  assert.equal(
+    roster.slots.morning.some((p) => p.owner === "dudu"),
+    false,
+  );
+  assert.deepEqual(
+    roster.slots.night.map((p) => p.filledBy),
+    ["dudu"],
+  );
+});
+
+test("absent is not a work day", () => {
+  const absent = applyOps(team, [dayOp("dudu", A, "absent")]);
+  const d = employeeDay(absent, "dudu", A);
+  assert.equal(d.type, "absent");
+  assert.equal(d.work, false);
+});
+
+test("draft keys match the server: one pending change per employee day", () => {
+  assert.equal(
+    draftKey(dayOp("dudu", A, "night")),
+    draftKey(clearDayOp("dudu", A)),
+  );
+  assert.notEqual(
+    draftKey(dayOp("dudu", A, "night")),
+    draftKey(dayOp("beni", A, "night")),
+  );
+  assert.equal(draftKey({ kind: "extra.add" }), null);
 });

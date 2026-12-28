@@ -24,6 +24,7 @@ const messages = {
   empty_draft: "אין שינויים בטיוטה.",
   unknown_extra: "המשמרת המיוחדת כבר הוסרה.",
   last_manager: "חייב להישאר לפחות אחראי משמרות פעיל אחד.",
+  bad_type: "סוג משמרת לא מוכר.",
   bad_hours: "שעות לא תקינות. לכל משמרת צריך שעת התחלה וסיום שונות.",
   nothing_to_request: "אין משמרות בתאריכים שנבחרו.",
   past_date: "אי אפשר לבקש על תאריך שעבר.",
@@ -52,14 +53,30 @@ async function call(fn, args) {
     if (error) throw new TeamError("offline", "אין חיבור לשרת.");
   }
   const { data, error } = await supabase.rpc(fn, args);
-  if (error) {
-    const code = errorCode(error);
-    throw new TeamError(
-      code || "offline",
-      messages[code] || "אין חיבור לשרת. נסה שוב בעוד רגע.",
-    );
-  }
+  if (error) throw describeError(error);
   return data;
+}
+
+/**
+ * Tell apart: our own error codes, a server missing newer SQL migrations, a
+ * real network failure, and anything else (shown as the server said it).
+ */
+function describeError(error) {
+  const code = errorCode(error);
+  if (messages[code]) return new TeamError(code, messages[code]);
+  // A function or operation the server does not know yet.
+  if (
+    code === "unknown_op" ||
+    error.code === "PGRST202" ||
+    /could not find the function/i.test(error.message || "")
+  )
+    return new TeamError(
+      "outdated_server",
+      "השרת לא מעודכן. צריך להריץ ב־Supabase את קבצי ה־SQL החדשים (supabase/migrations).",
+    );
+  if (/network|fetch|timeout|hostname/i.test(error.message || ""))
+    return new TeamError("offline", "אין חיבור לשרת. נסה שוב בעוד רגע.");
+  return new TeamError(code || "server", `שגיאת שרת: ${error.message}`);
 }
 
 /** The signed-in session's JWT, for the import Worker. */

@@ -6,6 +6,7 @@ import { useApp } from "../state/AppProvider";
 import { addDays, dayInfo, DOW, META, parse, shortDate } from "../lib/schedule";
 import { holiday } from "../lib/hebrew";
 import { Row, s, T } from "./ui";
+import { BackupBadge } from "./bits";
 
 function Markers({ info }) {
   const { theme } = useApp();
@@ -265,6 +266,7 @@ export default function CalendarPage({ anchor, mode, height, width }) {
                       </T>
                     )}
                     <Markers info={info} />
+                    {info.covering?.length > 0 && <BackupBadge />}
                   </Pressable>
                 );
               })}
@@ -356,6 +358,7 @@ export default function CalendarPage({ anchor, mode, height, width }) {
                   {(info.typeChanged || info.note) && <Markers info={info} />}
                 </View>
               </Row>
+              {info.covering?.length > 0 && <BackupBadge />}
             </Pressable>
           );
         })

@@ -17,7 +17,7 @@ const tabs = {
   settings: ["הגדרות", "settings"],
 };
 function TabBar({ state, emitter, navigateToTab }) {
-  const { theme, team, draft, requests, today, now } = useApp(),
+  const { theme, team, draft, requests, now } = useApp(),
     insets = useSafeAreaInsets();
   // Team mode: team, requests and (managers) manage tabs; "am I free" and
   // share move into the calendar header to keep the bar at five tabs.
@@ -27,7 +27,7 @@ function TabBar({ state, emitter, navigateToTab }) {
     (["share", "check"].includes(name) && !!team);
   const badges = {
     manage:
-      attentionCount(team, draft, today) +
+      attentionCount(team, draft) +
       (team?.manager
         ? (requests?.open || []).filter((r) => r.status === "pending").length
         : 0),

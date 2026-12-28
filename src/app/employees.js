@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../state/AppProvider";
 import { fetchEmployeesAdmin } from "../services/team";
-import { crewOf } from "../lib/team";
+import { crewLabel, crewOf } from "../lib/team";
 import { Button, Card, Row, s, Screen, T } from "../components/ui";
 
 export default function Employees() {
@@ -48,7 +48,7 @@ export default function Employees() {
             <T muted>
               {[
                 e.role === "manager" ? "אחראי משמרות" : "עובד",
-                crewOf(team, e.id, today)?.name || "ללא הרכב",
+                crewLabel(crewOf(team, e.id, today)) || "ללא צוות",
                 e.active ? "" : "לא פעיל",
               ]
                 .filter(Boolean)

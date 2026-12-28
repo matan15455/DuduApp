@@ -65,6 +65,15 @@ export const META = {
     symbol: "square.stack.fill",
     secondaryBg: "#FF003D",
   },
+  // Team mode only: a manager marked the employee away for the day.
+  absent: {
+    label: "נעדר",
+    short: "נעדר",
+    icon: "user-x",
+    vividBg: "#D6D3CD",
+    vividInk: "#3A3833",
+    symbol: "person.fill.xmark",
+  },
   special: {
     label: "מיוחדת",
     short: "מיוחדת",
@@ -164,6 +173,8 @@ export function dayInfo(data, day) {
     end,
     hours: work ? `${start}–${end}` : "ללא משמרת",
     baseHours: data.hours[base] || null,
+    // Personal mode has no backups; team days fill this in.
+    covering: [],
     note: override.note || "",
     customHours,
     typeChanged: type !== base,

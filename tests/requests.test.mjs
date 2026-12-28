@@ -98,7 +98,7 @@ test("status follows the request through backups and approval", () => {
   assert.equal(requestStatus(team, r).text, "ממתין לאישור אחראי");
   assert.equal(canApprove(r), true);
   assert.equal(requestStatus(team, { ...r, status: "approved" }).text, "אושר");
-  assert.equal(requestTitle(team, r), "חופשה 6.12–8.12");
+  assert.equal(requestTitle(team, r), "היעדרות 6.12–8.12");
 });
 
 test("swap waits for the partner; a decline names them", () => {

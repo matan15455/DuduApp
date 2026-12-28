@@ -106,15 +106,11 @@ function groupProps(team, g, today) {
     fill: meta.vividBg,
     ink: meta.vividInk,
     when: `${g.day === today ? "" : `${relativeDay(g.day, today)} `}${time(g.startAt)}–${time(g.endAt)}`,
+    // Only who is working; the widget does not point out who is missing.
     names: g.positions
-      .filter((p) => p.status !== "absent")
-      .map((p) =>
-        p.status === "vacant"
-          ? `חסר (${employeeName(team, p.owner)})`
-          : employeeName(team, p.filledBy),
-      )
+      .filter((p) => p.filledBy)
+      .map((p) => employeeName(team, p.filledBy))
       .join(" · "),
-    gap: g.positions.some((p) => p.status === "vacant"),
   };
 }
 

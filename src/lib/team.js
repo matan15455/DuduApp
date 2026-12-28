@@ -11,7 +11,8 @@ import { addDays, diffDays, parse } from "./dates.js";
 /** @typedef {{employeeId: string, weekdays: number[], slot: Slot, start: string, end: string, workHolidays?: boolean, from?: string, to?: string}} FixedPattern Not part of a crew; absence needs no cover. */
 /** @typedef {{date: string, slot: Slot, owner: string, filledBy: string|null, reason?: string, start?: string, end?: string}} Assignment Published exception for one position. */
 /** @typedef {{date: string, employeeId: string, start: string, end: string, slot?: Slot, note?: string}} Extra Shift outside the roster (special). */
-/** @typedef {{hours: Record<Slot, string[]>, employees: Employee[], crews: Crew[], fixed: FixedPattern[], assignments: Assignment[], extras: Extra[], isHoliday?: (day: string) => boolean}} Team */
+/** @typedef {{date: string, employeeId: string, type: string, start?: string, end?: string}} ManualDay A manager set this employee's day by hand; it is exactly that, nothing inferred. */
+/** @typedef {{hours: Record<string, string[]>, employees: Employee[], crews: Crew[], fixed: FixedPattern[], assignments: Assignment[], extras: Extra[], days?: ManualDay[], isHoliday?: (day: string) => boolean}} Team */
 
 export const SLOTS = /** @type {Slot[]} */ (["morning", "afternoon", "night"]);
 const ROTATION = ["morning", "afternoon", "night", "off"];
@@ -24,6 +25,27 @@ export const AWAY = new Set(["vacation", "sick", "reserve", "away"]);
 const inRange = (day, from, to) => (!from || day >= from) && (!to || day <= to);
 export const positionKey = (date, slot, owner) => `${date}|${slot}|${owner}`;
 
+/** Rotation slots each day type works. */
+export const DAY_SLOTS = {
+  morning: ["morning"],
+  afternoon: ["afternoon"],
+  night: ["night"],
+  morningAfternoon: ["morning", "afternoon"],
+  afternoonNight: ["afternoon", "night"],
+  off: [],
+  special: [],
+  absent: [],
+};
+
+/** Hours of a day type: as set by managers, else spanning its slots. */
+export function typeHours(team, type) {
+  if (team.hours[type]) return team.hours[type];
+  const slots = DAY_SLOTS[type] || [];
+  return slots.length
+    ? [team.hours[slots[0]][0], team.hours[slots[slots.length - 1]][1]]
+    : ["", ""];
+}
+
 const indexes = new WeakMap();
 function index(team) {
   let found = indexes.get(team);
@@ -33,6 +55,9 @@ function index(team) {
         team.assignments.map((a) => [positionKey(a.date, a.slot, a.owner), a]),
       ),
       employees: new Map(team.employees.map((e) => [e.id, e])),
+      days: new Map(
+        (team.days || []).map((d) => [`${d.date}|${d.employeeId}`, d]),
+      ),
     };
     indexes.set(team, found);
   }
@@ -40,6 +65,13 @@ function index(team) {
 }
 export const employeeName = (team, id) =>
   index(team).employees.get(id)?.name || "";
+/** The manager's manual setting for an employee's day, if any. */
+export const manualDay = (team, id, day) =>
+  index(team).days.get(`${day}|${id}`) || null;
+
+/** A crew's display name: called "צוות" in the app ("משמרת 1" → "צוות 1"). */
+export const crewLabel = (crew) =>
+  crew ? crew.name.replace(/^משמרת(?=\s|$)/, "צוות") : "";
 
 /** The crew an employee belongs to on a day, or null. */
 export function crewOf(team, id, day) {
@@ -104,10 +136,32 @@ function rostered(team, day) {
  * backup) | absent (no cover needed, e.g. a fixed-pattern employee).
  */
 export function positions(team, day) {
-  const { assignments } = index(team);
-  return rostered(team, day).map((p) => {
+  const { assignments, days } = index(team);
+  const list = rostered(team, day).map((p) => {
     const key = positionKey(day, p.slot, p.owner),
       a = assignments.get(key);
+    // A manual day overrides the rotation for this employee only: they work
+    // their slot or they don't. Nobody is assumed to cover them.
+    const manual = days.get(`${day}|${p.owner}`);
+    if (manual) {
+      const works = DAY_SLOTS[manual.type]?.includes(p.slot);
+      return {
+        key,
+        day,
+        slot: p.slot,
+        owner: p.owner,
+        crewId: p.crewId,
+        needsCover: false,
+        filledBy: works ? p.owner : null,
+        reason: "",
+        status: works ? "regular" : "absent",
+        start: p.defaults[0],
+        end: p.defaults[1],
+        customHours: false,
+        manual: true,
+        ...interval(day, p.defaults[0], p.defaults[1]),
+      };
+    }
     const filledBy = a ? a.filledBy : p.owner;
     const start = a?.start || p.defaults[0],
       end = a?.end || p.defaults[1];
@@ -131,9 +185,36 @@ export function positions(team, day) {
       start,
       end,
       customHours: start !== p.defaults[0] || end !== p.defaults[1],
+      manual: false,
       ...interval(day, start, end),
     };
   });
+  // Manual days in slots outside the employee's own roster: just listed there.
+  for (const m of days.values()) {
+    if (m.date !== day) continue;
+    for (const slot of DAY_SLOTS[m.type] || []) {
+      if (list.some((p) => p.owner === m.employeeId && p.slot === slot))
+        continue;
+      const [start, end] = team.hours[slot];
+      list.push({
+        key: `manual|${day}|${slot}|${m.employeeId}`,
+        day,
+        slot,
+        owner: m.employeeId,
+        crewId: null,
+        needsCover: false,
+        filledBy: m.employeeId,
+        reason: "",
+        status: "manual",
+        start,
+        end,
+        customHours: false,
+        manual: true,
+        ...interval(day, start, end),
+      });
+    }
+  }
+  return list;
 }
 
 /** Published exceptions whose position no longer exists (e.g. rotation moved). */
@@ -159,11 +240,33 @@ export function dayRoster(team, day) {
   return {
     day,
     slots: Object.fromEntries(
-      SLOTS.map((slot) => [slot, list.filter((p) => p.slot === slot)]),
+      SLOTS.map((slot) => [
+        slot,
+        // Someone whose day was set by hand is listed where they work, not
+        // as "not working" under their original slot.
+        list.filter(
+          (p) => p.slot === slot && !(p.manual && p.status === "absent"),
+        ),
+      ]),
     ),
-    extras: team.extras
-      .filter((e) => e.date === day)
-      .map((e) => ({ ...e, ...interval(day, e.start, e.end) })),
+    extras: [
+      ...team.extras
+        .filter((e) => e.date === day)
+        .map((e) => ({ ...e, ...interval(day, e.start, e.end) })),
+      // Manual days with custom hours.
+      ...(team.days || [])
+        .filter((d) => d.date === day && d.type === "special")
+        .map((d) => ({
+          id: null,
+          manual: true,
+          date: day,
+          employeeId: d.employeeId,
+          start: d.start,
+          end: d.end,
+          note: "",
+          ...interval(day, d.start, d.end),
+        })),
+    ],
     resting,
   };
 }
@@ -188,12 +291,18 @@ export function employeeShifts(team, id, day) {
         key: `extra|${day}|${id}|${e.start}`,
         day,
         slot: e.slot || null,
-        special: true,
+        // An extra in a rotation slot counts as that slot; without one it is
+        // a special shift.
+        special: !e.slot,
+        reason: "",
         start: e.start,
         end: e.end,
         note: e.note || "",
         covering: null,
-        customHours: true,
+        customHours:
+          !e.slot ||
+          e.start !== team.hours[e.slot]?.[0] ||
+          e.end !== team.hours[e.slot]?.[1],
         ...interval(day, e.start, e.end),
       });
   shifts.sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
@@ -210,11 +319,47 @@ export function baseSlot(team, id, day) {
  * widgets, reminders and share code can render team data unchanged.
  */
 export function employeeDay(team, id, day) {
-  const { shifts, absences } = employeeShifts(team, id, day);
   const base = baseSlot(team, id, day);
+  // Set by hand: exactly what the manager chose.
+  const manual = manualDay(team, id, day);
+  if (manual) {
+    const type = manual.type,
+      work = type !== "off" && type !== "absent";
+    const [start, end] = !work
+      ? ["", ""]
+      : type === "special"
+        ? [manual.start, manual.end]
+        : typeHours(team, type);
+    return {
+      day,
+      base,
+      type,
+      work,
+      start,
+      end,
+      hours: work ? `${start}–${end}` : "ללא משמרת",
+      overnight: work && end <= start,
+      customHours: false,
+      typeChanged: type !== base,
+      changed: true,
+      note: "",
+      shifts: [],
+      absences: [],
+      // A manual day picked as someone's backup records whom it covers.
+      covering: manual.covers ? [manual.covers] : [],
+      absent: type === "absent",
+      manual: true,
+    };
+  }
+  const { shifts, absences } = employeeShifts(team, id, day);
   const slots = new Set(shifts.map((s) => s.slot));
+  // Missing a rostered shift (not by swapping it away) is an absence; a day
+  // off is only the rotation's rest.
+  const away = absences.some((p) => p.reason !== "swap");
   const type = !shifts.length
-    ? "off"
+    ? away
+      ? "absent"
+      : "off"
     : shifts.some((s) => s.special)
       ? "special"
       : slots.has("morning") && slots.has("afternoon")
@@ -248,8 +393,12 @@ export function employeeDay(team, id, day) {
     note: "",
     shifts,
     absences,
-    covering: shifts.filter((s) => s.covering).map((s) => s.covering),
-    absent: absences.length > 0,
+    // Backing up is only for someone absent: a swapped shift is not a backup.
+    covering: shifts
+      .filter((s) => s.covering && s.reason !== "swap")
+      .map((s) => s.covering),
+    absent: away,
+    manual: false,
   };
 }
 
@@ -398,7 +547,10 @@ export function workWarnings(team, id, from, to) {
 export function absenceImpact(team, id, from, to) {
   const days = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
-    const own = positions(team, day).filter((p) => p.owner === id);
+    // A shift the manager set as not worked is not part of the absence.
+    const own = positions(team, day).filter(
+      (p) => p.owner === id && !(p.manual && p.status === "absent"),
+    );
     const covering = employeeShifts(team, id, day).shifts.filter(
       (s) => s.covering,
     );

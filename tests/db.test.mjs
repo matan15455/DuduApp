@@ -1,6 +1,6 @@
 // Runs the Supabase migration and seed against real Postgres (PGlite) with a
 // minimal stand-in for Supabase's auth schema and roles.
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -29,11 +29,20 @@ grant usage on schema public to anon, authenticated;
 -- Supabase grants new public tables to API roles by default; the migration
 -- must revoke them.
 alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant execute on functions to anon, authenticated;
 create publication supabase_realtime;
 `;
 
+// Each test gets its own database; close it afterwards, or running every
+// test runs out of WebAssembly memory.
+const open = [];
+afterEach(async () => {
+  while (open.length) await open.pop().close();
+});
+
 async function setup() {
   const db = new PGlite();
+  open.push(db);
   await db.exec(SUPABASE_STUB);
   await db.exec(migration);
   await db.exec(seed);
@@ -405,16 +414,22 @@ test("publishing notifies affected employees and the other manager, not the acto
   assert.equal(z.items[0].body, "חופשה של דודו");
 });
 
-test("a published gap sends an urgent alert to the other manager", async () => {
+test("a published gap is not flagged; the other manager just hears of the publish", async () => {
   const { as, rpc, ids } = await setup();
   await as("צביקה");
   await rpc("select public.publish_changes(0, $1)", [
     JSON.stringify([op(ids, { reason: "sick" })]),
   ]);
   await as("עומרי");
-  const urgent = (await inbox(rpc)).items.find((i) => i.kind === "vacancy");
-  assert.equal(urgent.urgent, true);
-  assert.equal(urgent.body, "07.12 בוקר · דודו");
+  const items = (await inbox(rpc)).items;
+  assert.deepEqual(
+    items.map((i) => i.kind),
+    ["published"],
+  );
+  assert.equal(
+    items.some((i) => i.urgent),
+    false,
+  );
   await rpc("select public.mark_notifications_read()");
   assert.equal((await inbox(rpc)).unread, 0);
 });
@@ -470,7 +485,7 @@ test("managers add employees and move them between crews from a date", async () 
   ).id;
   let team = await snapshot();
   assert.ok(team.employees.some((e) => e.id === id));
-  const crew3 = team.crews.find((c) => c.name === "משמרת 3").id;
+  const crew3 = team.crews.find((c) => c.name === "צוות 3").id;
   // Beni moves to crew 3 from 2026-12-10.
   await rpc("select public.crew_member_set($1, $2, '2026-12-10')", [
     ids["בני"],
@@ -766,4 +781,173 @@ test("hours must cover every type with valid, distinct times", async () => {
   await rejects(bad({ ...HOURS, night: ["23:00", "23:00"] }), /bad_hours/);
   await rejects(bad({ ...HOURS, night: ["24:00", "07:00"] }), /hhmm/);
   await rejects(bad({ ...HOURS, night: ["23:00"] }), /bad_hours/);
+});
+
+test("internal functions cannot be called from the app, even by managers", async () => {
+  const { as, rpc, ids } = await setup();
+  await as("בני");
+  await rejects(
+    rpc("select public._publish_core(null, $1, '', $2)", [
+      JSON.stringify([op(ids, { filledBy: ids["בני"] })]),
+      ids["בני"],
+    ]),
+    /permission denied/,
+  );
+  await as("עומרי");
+  await rejects(
+    rpc("select public._notify($1, 'x', 'x', 'x')", [ids["בני"]]),
+    /permission denied/,
+  );
+  // Public RPCs still work.
+  assert.ok(
+    (await rpc("select public.team_snapshot() as s")).s.version !== undefined,
+  );
+});
+
+test("a manual day is exactly what the manager set, and nothing else changes", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("עומרי");
+  // 2026-12-06: Dudu is rostered morning; set him to night by hand.
+  await rpc("select public.publish_changes(0, $1)", [
+    JSON.stringify([
+      {
+        kind: "day.set",
+        date: "2026-12-06",
+        employeeId: ids["דודו"],
+        type: "night",
+      },
+    ]),
+  ]);
+  let team = await snapshot();
+  assert.deepEqual(
+    team.days.map((d) => [d.type, d.start]),
+    [["night", null]],
+  );
+  assert.equal(employeeDay(team, ids["דודו"], "2026-12-06").type, "night");
+  // Elad keeps his own night; nobody "covers" anybody.
+  assert.equal(employeeDay(team, ids["אלעד"], "2026-12-06").type, "night");
+  assert.deepEqual(employeeDay(team, ids["אלעד"], "2026-12-06").covering, []);
+  assert.equal(team.assignments.length, 0);
+
+  await as("דודו");
+  assert.equal((await inbox(rpc)).items[0].body, "06.12");
+
+  await as("עומרי");
+  await rejects(
+    rpc("select public.publish_changes(1, $1)", [
+      JSON.stringify([
+        {
+          kind: "day.set",
+          date: "2026-12-06",
+          employeeId: ids["דודו"],
+          type: "special",
+        },
+      ]),
+    ]),
+    /bad_hours/,
+  );
+  await rpc("select public.publish_changes(1, $1)", [
+    JSON.stringify([
+      {
+        kind: "day.set",
+        date: "2026-12-06",
+        employeeId: ids["דודו"],
+        type: "special",
+        start: "11:00",
+        end: "19:00",
+      },
+    ]),
+  ]);
+  team = await snapshot();
+  assert.equal(
+    employeeDay(team, ids["דודו"], "2026-12-06").hours,
+    "11:00–19:00",
+  );
+  // Back to the rotation.
+  await rpc("select public.publish_changes(2, $1)", [
+    JSON.stringify([
+      { kind: "day.clear", date: "2026-12-06", employeeId: ids["דודו"] },
+    ]),
+  ]);
+  team = await snapshot();
+  assert.equal(team.days.length, 0);
+  assert.equal(employeeDay(team, ids["דודו"], "2026-12-06").type, "morning");
+  const h = (await rpc("select public.history() as h")).h;
+  assert.equal(h[0].entity, "day");
+  assert.equal(h[0].after, null);
+});
+
+test("manual days go through the draft like any change", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("עומרי");
+  const set = (type) => ({
+    kind: "day.set",
+    date: "2026-12-07",
+    employeeId: ids["בני"],
+    type,
+  });
+  await rpc("select public.draft_add($1)", [JSON.stringify([set("off")])]);
+  await rpc("select public.draft_add($1)", [JSON.stringify([set("morning")])]);
+  const draft = (await rpc("select public.draft_snapshot() as d")).d;
+  assert.equal(draft.ops.length, 1);
+  assert.equal(draft.ops[0].op.type, "morning");
+  await rejects(
+    rpc("select public.draft_add($1)", [JSON.stringify([{ ...set("x") }])]),
+    /bad_type/,
+  );
+  await rpc("select public.publish_draft(0)");
+  assert.equal(
+    employeeDay(await snapshot(), ids["בני"], "2026-12-07").type,
+    "morning",
+  );
+});
+
+test("a manager can mark someone absent for a day", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("עומרי");
+  await rpc("select public.publish_changes(0, $1)", [
+    JSON.stringify([
+      {
+        kind: "day.set",
+        date: "2026-12-06",
+        employeeId: ids["דודו"],
+        type: "absent",
+      },
+      {
+        kind: "day.set",
+        date: "2026-12-06",
+        employeeId: ids["נגב"],
+        type: "morning",
+      },
+    ]),
+  ]);
+  const team = await snapshot();
+  assert.equal(employeeDay(team, ids["דודו"], "2026-12-06").type, "absent");
+  assert.equal(employeeDay(team, ids["נגב"], "2026-12-06").type, "morning");
+});
+
+test("a backup's manual day records whom it covers", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("עומרי");
+  await rpc("select public.publish_changes(0, $1)", [
+    JSON.stringify([
+      {
+        kind: "day.set",
+        date: "2026-12-06",
+        employeeId: ids["דודו"],
+        type: "absent",
+      },
+      {
+        kind: "day.set",
+        date: "2026-12-06",
+        employeeId: ids["נגב"],
+        type: "morning",
+        covers: ids["דודו"],
+      },
+    ]),
+  ]);
+  const team = await snapshot();
+  assert.deepEqual(employeeDay(team, ids["נגב"], "2026-12-06").covering, [
+    ids["דודו"],
+  ]);
 });

@@ -166,7 +166,7 @@ test("linked to a team, the team widget shows who is on now and next, and gaps",
     new Date(`${A}T15:00:00`),
   );
   assert.equal(at.now[0].label, "צהריים");
-  assert.equal(at.now[0].gap, true);
-  assert.equal(at.now[0].names, "חסר (בני)");
+  // Beni is away and nobody covers: the widget just shows no one.
+  assert.equal(at.now[0].names, "");
   assert.equal(at.next.names, "אלעד");
 });

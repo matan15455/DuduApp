@@ -8,7 +8,7 @@ import {
   saveEmployee,
   setCrewMember,
 } from "../services/team";
-import { crewOf } from "../lib/team";
+import { crewLabel, crewOf } from "../lib/team";
 import {
   Button,
   Card,
@@ -139,17 +139,17 @@ export default function Employee() {
           </T>
         )}
       </Card>
-      <Section>הרכב</Section>
+      <Section>צוות</Section>
       <Row style={{ flexWrap: "wrap" }}>
         {team.crews.map((c) => (
           <Button
             key={c.id}
-            title={c.name}
+            title={crewLabel(c)}
             selected={crew === c.id}
             onPress={() => setCrew(c.id)}
           />
         ))}
-        <Button title="ללא הרכב" selected={!crew} onPress={() => setCrew("")} />
+        <Button title="ללא צוות" selected={!crew} onPress={() => setCrew("")} />
       </Row>
       {crew !== current && (
         <PickerField label="החל מתאריך" value={from} onChange={setFrom} />

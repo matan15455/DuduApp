@@ -4,9 +4,7 @@ import { Alert, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../state/AppProvider";
-import { DOW, META, parse, shortDate } from "../lib/schedule";
-import { backupCandidates, employeeName, positions } from "../lib/team";
-import { applyOps } from "../lib/ops";
+import { employeeName } from "../lib/team";
 import { canApprove, requestTitle } from "../lib/requests";
 import {
   approveRequest,
@@ -17,19 +15,19 @@ import {
 } from "../services/team";
 import { Button, Card, Row, s, Screen, Section, T } from "../components/ui";
 import { StatusChip } from "../components/RequestCard";
+import { NameChip, Pill, ShiftChip } from "../components/bits";
 
 const OFFER = {
-  pending: ["ממתין לתשובה", "clock"],
-  accepted: ["הסכים", "check-circle"],
-  declined: ["סירב", "x-circle"],
-  cancelled: ["לא נדרש", "minus-circle"],
-  expired: ["פג תוקף", "clock"],
+  pending: ["ממתין", "wait"],
+  accepted: ["הסכים", "ok"],
+  declined: ["סירב", "bad"],
+  cancelled: ["לא נדרש", "done"],
+  expired: ["פג תוקף", "done"],
 };
-const KIND = { free: "פנוי", double: "כפולה", shortRest: "מנוחה קצרה" };
 
 export default function Request() {
   const params = useLocalSearchParams();
-  const { team, draft, requests, theme, now, requestAction, notify } = useApp();
+  const { team, requests, theme, now, requestAction, notify } = useApp();
   const [picking, setPicking] = useState(""); // item id choosing backups
   const [chosen, setChosen] = useState([]);
   const [rejecting, setRejecting] = useState(false);
@@ -49,17 +47,10 @@ export default function Request() {
     );
   const me = team.me;
   const name = (x) => employeeName(team, x);
-  const line = (i) =>
-    `${DOW[parse(i.date).getDay()]} ${shortDate(i.date)} · ${META[i.slot].label}`;
   const manager = team.manager;
   const mine = r.requester === me;
   const open =
     r.status === "pending" || (r.kind === "report" && r.status === "approved");
-  // Managers plan backups on top of the draft too.
-  const planned = applyOps(
-    team,
-    (draft?.ops || []).map((d) => d.op),
-  );
 
   async function act(action, message, after) {
     setBusy(true);
@@ -74,17 +65,15 @@ export default function Request() {
     }
   }
 
+  // Just the names: everyone except the requester and those already asked.
   const candidatesFor = (item) => {
-    const p = positions(planned, item.date).find(
-      (x) => x.slot === item.slot && x.owner === item.owner,
-    );
-    if (!p) return [];
     const asked = new Set(item.offers.map((o) => o.candidate));
-    return backupCandidates(planned, { ...p, filledBy: null }).filter(
-      (c) =>
-        c.kind !== "unavailable" &&
-        c.employee.id !== r.requester &&
-        !asked.has(c.employee.id),
+    return team.employees.filter(
+      (e) =>
+        e.active !== false &&
+        e.id !== r.requester &&
+        e.id !== item.owner &&
+        !asked.has(e.id),
     );
   };
   const canOffer =
@@ -123,48 +112,26 @@ export default function Request() {
         );
         return (
           <Card key={item.id} style={{ gap: 8 }}>
-            <Row>
-              <Feather
-                name={META[item.slot].icon}
-                size={16}
-                color={theme.accent}
-              />
-              <T weight="bold" style={s.grow}>
-                {line(item)}
-              </T>
-              {item.owner !== r.requester && (
-                <T size={13} muted>
-                  של {name(item.owner)}
-                </T>
-              )}
-            </Row>
-            {!item.needsCover && (
+            <ShiftChip date={item.date} slot={item.slot} />
+            {item.owner !== r.requester && (
               <T size={13} muted>
-                לא נדרש מגבה
+                המשמרת של {name(item.owner)}
               </T>
             )}
             {item.offers.map((o) => (
               <Row key={o.id}>
-                <Feather
-                  name={OFFER[o.status][1]}
-                  size={15}
-                  color={o.status === "accepted" ? theme.accent : theme.muted}
-                />
-                <T style={s.grow}>{name(o.candidate)}</T>
-                <T size={13} muted>
-                  {OFFER[o.status][0]}
+                <Feather name="user" size={15} color={theme.muted} />
+                <T weight="bold" style={s.grow}>
+                  {name(o.candidate)}
                 </T>
+                <Pill text={OFFER[o.status][0]} tone={OFFER[o.status][1]} />
               </Row>
             ))}
-            {item.needsCover && !accepted && !item.offers.length && (
-              <T size={13} style={{ color: theme.danger }}>
-                עדיין אין מגבה
-              </T>
-            )}
             {myOffer && (
               <Row>
                 <Button
-                  title="אני יכול"
+                  title="כן"
+                  icon="check"
                   primary
                   style={s.grow}
                   disabled={busy}
@@ -176,7 +143,8 @@ export default function Request() {
                   }
                 />
                 <Button
-                  title="לא יכול"
+                  title="לא"
+                  icon="x"
                   style={s.grow}
                   disabled={busy}
                   onPress={() =>
@@ -200,55 +168,45 @@ export default function Request() {
               )}
             {picking === item.id && (
               <View style={{ gap: 8 }}>
-                {candidatesFor(item).map((c) => (
-                  <Button
-                    key={c.employee.id}
-                    title={`${c.employee.name} · ${KIND[c.kind]}${c.recentBackups ? ` · ${c.recentBackups} גיבויים לאחרונה` : ""}`}
-                    selected={chosen.includes(c.employee.id)}
-                    onPress={() =>
-                      setChosen((list) =>
-                        list.includes(c.employee.id)
-                          ? list.filter((x) => x !== c.employee.id)
-                          : [...list, c.employee.id],
-                      )
-                    }
-                  />
-                ))}
-                {!candidatesFor(item).length && (
-                  <T muted>אין עובדים פנויים למשמרת הזו.</T>
-                )}
+                <T size={13} muted>
+                  למי לשלוח? אפשר לבחור כמה. הראשון שיסכים יגבה.
+                </T>
+                <View style={[s.wrap, { justifyContent: "flex-start" }]}>
+                  {candidatesFor(item).map((e) => (
+                    <NameChip
+                      key={e.id}
+                      compact
+                      team={team}
+                      id={e.id}
+                      name={e.name}
+                      selected={chosen.includes(e.id)}
+                      onPress={() =>
+                        setChosen((list) =>
+                          list.includes(e.id)
+                            ? list.filter((x) => x !== e.id)
+                            : [...list, e.id],
+                        )
+                      }
+                    />
+                  ))}
+                </View>
                 <Row>
                   <Button
-                    title={chosen.length > 1 ? `שלח ל־${chosen.length}` : "שלח"}
+                    title="שלח"
+                    icon="send"
                     primary
                     style={s.grow}
                     disabled={busy || !chosen.length}
                     onPress={() =>
                       act(
                         () => offerBackup(item.id, chosen),
-                        "הבקשה נשלחה. הראשון שיסכים יגבה",
+                        "הבקשה נשלחה",
                         () => setPicking(""),
                       )
                     }
                   />
-                  <Button
-                    title="לכל הפנויים"
-                    style={s.grow}
-                    disabled={busy || !candidatesFor(item).length}
-                    onPress={() =>
-                      act(
-                        () =>
-                          offerBackup(
-                            item.id,
-                            candidatesFor(item).map((c) => c.employee.id),
-                          ),
-                        "נשלח לכל הפנויים",
-                        () => setPicking(""),
-                      )
-                    }
-                  />
+                  <Button title="ביטול" onPress={() => setPicking("")} />
                 </Row>
-                <Button title="ביטול" onPress={() => setPicking("")} />
               </View>
             )}
           </Card>
@@ -259,11 +217,12 @@ export default function Request() {
         <>
           <Section>החלטה</Section>
           {!canApprove(r) && (
-            <T size={14} muted>
-              {r.kind === "absence"
-                ? "אפשר לאשר אחרי שלכל משמרת יש מגבה שהסכים."
-                : "ממתין להסכמת העובד השני."}
-            </T>
+            <Pill
+              text={
+                r.kind === "absence" ? "מחכה שמגבה יסכים" : "מחכה לעובד השני"
+              }
+              tone="wait"
+            />
           )}
           <Button
             title={mine ? "אשר בעצמי" : "אשר ופרסם"}

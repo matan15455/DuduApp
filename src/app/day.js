@@ -14,6 +14,7 @@ import { hebrewDate } from "../lib/hebrew";
 import { employeeDay, employeeName } from "../lib/team";
 import { Button, Card, PickerField, Row, Screen, T } from "../components/ui";
 import ShiftCard from "../components/ShiftCard";
+import { Tile } from "../components/bits";
 export default function Day() {
   const params = useLocalSearchParams(),
     { data, today, theme, editDay, notify, team } = useApp();
@@ -129,11 +130,6 @@ export default function Day() {
                 ))}
               </Card>
             )}
-            {team && (
-              <T size={14} muted>
-                שינוי במשמרת נעשה דרך אחראי המשמרות.
-              </T>
-            )}
             {!team && (
               <Button title="שנה משמרת" onPress={() => setMode("shift")} />
             )}
@@ -150,11 +146,43 @@ export default function Day() {
             )}
             <Button
               title={info.note ? "ערוך הערה" : "הוסף הערה"}
+              icon="edit-3"
               onPress={() => {
                 setNote(info.note);
                 setMode("note");
               }}
             />
+            {/* Team mode: ask for this very shift — a day off or a swap. */}
+            {team && info.work && day >= today && (
+              <Row style={{ gap: 12 }}>
+                <Tile
+                  title="בקש היעדרות"
+                  icon="user-x"
+                  color={META.absent.vividBg}
+                  ink={META.absent.vividInk}
+                  style={{ minHeight: 76 }}
+                  onPress={() =>
+                    router.replace({
+                      pathname: "/request-new",
+                      params: { kind: "absence", date: day },
+                    })
+                  }
+                />
+                <Tile
+                  title="החלפה"
+                  icon="repeat"
+                  color={META.afternoon.vividBg}
+                  ink={META.afternoon.vividInk}
+                  style={{ minHeight: 76 }}
+                  onPress={() =>
+                    router.replace({
+                      pathname: "/request-new",
+                      params: { kind: "swap", date: day },
+                    })
+                  }
+                />
+              </Row>
+            )}
             {!team && info.changed && (
               <Button
                 title="החזר לפי הסבב"

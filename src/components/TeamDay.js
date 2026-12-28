@@ -6,43 +6,48 @@ import { useApp } from "../state/AppProvider";
 import { META } from "../lib/schedule";
 import { dayRoster, employeeName, SLOTS } from "../lib/team";
 import { Button, Card, Row, s, T } from "./ui";
+import { avatarColor } from "./bits";
 
-/** One position: who fills it, and whether it is regular, covered or missing. */
+/** One position: who works it; a person away is shown quietly, not as missing. */
 export function PositionLine({ team, position, me }) {
   const { theme } = useApp();
   const name = (id) => employeeName(team, id);
   const mine = position.filledBy === me;
   const status = {
     regular: null,
-    covered: `מגבה את ${name(position.owner)}`,
-    vacant: `חסר · ${name(position.owner)} נעדר`,
-    absent: "לא בעבודה",
+    covered:
+      position.reason === "swap"
+        ? `במקום ${name(position.owner)} (החלפה)`
+        : `מגבה את ${name(position.owner)}`,
+    vacant: "לא עובד",
+    absent: "לא עובד",
+    manual: null,
   }[position.status];
-  const color =
-    position.status === "vacant"
-      ? theme.danger
-      : position.status === "absent"
-        ? theme.muted
-        : theme.ink;
+  const away = position.status === "vacant" || position.status === "absent";
+  const color = away ? theme.muted : theme.ink;
+  const who = away ? position.owner : position.filledBy;
   const line = (
     <Row style={{ gap: 8, minHeight: team.manager ? 36 : undefined }}>
-      <Feather
-        name={
-          position.status === "vacant"
-            ? "alert-triangle"
-            : position.status === "covered"
-              ? "repeat"
-              : position.status === "absent"
-                ? "user-x"
-                : "user"
-        }
-        size={16}
-        color={color}
-      />
+      <View
+        style={{
+          width: 26,
+          height: 26,
+          borderRadius: 13,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: away ? theme.soft : avatarColor(team, who),
+        }}
+      >
+        <T
+          size={13}
+          weight="heavy"
+          style={{ color: away ? theme.muted : "#FFFFFF" }}
+        >
+          {name(who).slice(0, 1)}
+        </T>
+      </View>
       <T weight="bold" style={{ color }}>
-        {position.status === "vacant" || position.status === "absent"
-          ? name(position.owner)
-          : name(position.filledBy)}
+        {name(who)}
         {mine ? " (אתה)" : ""}
       </T>
       {!!status && (
@@ -67,14 +72,20 @@ export function PositionLine({ team, position, me }) {
       accessibilityRole="button"
       accessibilityLabel={`ערוך: ${name(position.owner)}, ${META[position.slot].label}`}
       onPress={() =>
-        router.push({
-          pathname: "/position",
-          params: {
-            day: position.day,
-            slot: position.slot,
-            owner: position.owner,
-          },
-        })
+        // A day set by hand is edited as a whole day, not as a position.
+        position.manual
+          ? router.push({
+              pathname: "/employee-day",
+              params: { id: position.owner, day: position.day },
+            })
+          : router.push({
+              pathname: "/position",
+              params: {
+                day: position.day,
+                slot: position.slot,
+                owner: position.owner,
+              },
+            })
       }
     >
       {line}
@@ -84,10 +95,8 @@ export function PositionLine({ team, position, me }) {
 
 export function SlotCard({ team, slot, positions, me, start, end }) {
   const meta = META[slot];
-  const vacant = positions.some((p) => p.status === "vacant");
-  const { theme } = useApp();
   return (
-    <Card style={{ gap: 10, borderColor: vacant ? theme.danger : undefined }}>
+    <Card style={{ gap: 10 }}>
       <Row
         style={{ backgroundColor: meta.vividBg, borderRadius: 12, padding: 8 }}
       >

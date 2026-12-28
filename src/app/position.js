@@ -3,16 +3,9 @@
 import React, { useState } from "react";
 import { Alert, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../state/AppProvider";
 import { DOW, META, parse, shortDate } from "../lib/schedule";
-import {
-  backupCandidates,
-  employeeName,
-  positionKey,
-  positions,
-  workWarnings,
-} from "../lib/team";
+import { employeeName, positionKey, positions } from "../lib/team";
 import {
   applyOps,
   assignOp,
@@ -21,14 +14,16 @@ import {
   REASONS,
   resetOp,
 } from "../lib/ops";
-import { Button, Card, PickerField, Row, s, Screen, T } from "../components/ui";
-
-const KIND = {
-  free: ["פנוי", "check-circle"],
-  double: ["כפולה", "layers"],
-  shortRest: ["מנוחה קצרה", "alert-circle"],
-  unavailable: ["לא זמין", "x-circle"],
-};
+import {
+  Button,
+  Card,
+  PickerField,
+  s,
+  Screen,
+  Section,
+  T,
+} from "../components/ui";
+import { NameChip } from "../components/bits";
 
 export default function Position() {
   const params = useLocalSearchParams();
@@ -77,12 +72,8 @@ export default function Position() {
     }
   }
 
-  // The chosen change, previewed with safety warnings for whoever fills it.
+  // The chosen change, to confirm.
   if (pending) {
-    const after = applyOps(planned, [pending]);
-    const who = pending.filledBy;
-    const warnings =
-      who && who !== owner ? workWarnings(after, who, day, day) : [];
     const d = describeOp(team, pending);
     return (
       <Screen title="אישור שינוי" subtitle={title}>
@@ -90,16 +81,6 @@ export default function Position() {
           <T size={18} weight="bold">
             {d.text}
           </T>
-          {warnings.map((w) => (
-            <Row key={w.kind + w.day}>
-              <Feather name="alert-triangle" size={16} color={theme.danger} />
-              <T style={{ color: theme.danger, flex: 1 }}>
-                {w.kind === "continuous"
-                  ? `${name(who)} יעבוד ${Math.round(w.hours)} שעות ברצף`
-                  : `${name(who)} ינוח רק ${Math.round(w.hours)} שעות בין משמרות`}
-              </T>
-            </Row>
-          ))}
         </Card>
         <Button
           title="הוסף לטיוטה"
@@ -131,15 +112,13 @@ export default function Position() {
   }
 
   if (mode === "absent") {
-    // Rank backups as if the position were already empty.
-    const empty = { ...position, filledBy: null };
-    const candidates = backupCandidates(
-      applyOps(planned, [assignOp(position, null, reason)]),
-      empty,
+    // Just the names, no ranking.
+    const people = team.employees.filter(
+      (e) => e.active !== false && e.id !== owner,
     );
     return (
       <Screen title={`${name(owner)} נעדר`} subtitle={title}>
-        <T weight="bold">סיבה</T>
+        <Section>סיבה</Section>
         <View style={s.wrap}>
           {["vacation", "sick", "reserve", "other"].map((r) => (
             <Button
@@ -152,20 +131,21 @@ export default function Position() {
         </View>
         {official.needsCover ? (
           <>
-            <T weight="bold">מי מגבה?</T>
-            {candidates.map((c) => (
-              <Button
-                key={c.employee.id}
-                title={`${c.employee.name} · ${KIND[c.kind][0]}${c.recentBackups ? ` · ${c.recentBackups} גיבויים לאחרונה` : ""}`}
-                icon={KIND[c.kind][1]}
-                disabled={c.kind === "unavailable"}
-                onPress={() =>
-                  setPending(assignOp(position, c.employee.id, reason))
-                }
-              />
-            ))}
+            <Section>מי מגבה?</Section>
+            <View style={[s.wrap, { justifyContent: "flex-start" }]}>
+              {people.map((e) => (
+                <NameChip
+                  key={e.id}
+                  compact
+                  team={team}
+                  id={e.id}
+                  name={e.name}
+                  onPress={() => setPending(assignOp(position, e.id, reason))}
+                />
+              ))}
+            </View>
             <Button
-              title="השאר חסר בינתיים"
+              title="בלי מגבה"
               onPress={() => setPending(assignOp(position, null, reason))}
             />
           </>
@@ -269,6 +249,16 @@ export default function Position() {
           onPress={() => setPending(resetOp(position))}
         />
       )}
+      <Button
+        title={`קבע ידנית את היום של ${name(position.filledBy || owner)}`}
+        icon="edit-2"
+        onPress={() =>
+          router.push({
+            pathname: "/employee-day",
+            params: { id: position.filledBy || owner, day },
+          })
+        }
+      />
       <Button
         title="היסטוריה של המשמרת"
         icon="clock"

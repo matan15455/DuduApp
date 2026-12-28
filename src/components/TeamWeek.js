@@ -1,183 +1,264 @@
-import React from "react";
-import { Pressable, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Animated, Pressable, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../state/AppProvider";
 import { addDays, DOW, META, parse } from "../lib/schedule";
-import { employeeDay, positions } from "../lib/team";
+import { crewLabel, crewOf, employeeDay } from "../lib/team";
 import { Row, T } from "./ui";
+import { BackupBadge, Legend } from "./bits";
 
 const NAME_WIDTH = 52;
+/** Frame color of cells changed in the draft. */
+export const DRAFT = "#A855F7";
 
-/** Everyone's week at a glance: one row per employee, one column per day. */
-export default function TeamWeek({ team, start, today, onPickDay }) {
+/** A slow pulse for cells changed in the draft. */
+function usePulse(active) {
+  const [value] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (!active) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(value, {
+          toValue: 0.35,
+          duration: 650,
+          useNativeDriver: true,
+        }),
+        Animated.timing(value, {
+          toValue: 1,
+          duration: 650,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => {
+      loop.stop();
+      value.setValue(1);
+    };
+  }, [active, value]);
+  return value;
+}
+
+/**
+ * Everyone's week: one row per employee, one column per day.
+ * selected: {id, day} of the cell being edited; changed: Set of "id|day" in
+ * the draft (they pulse); onCell(id, day) when a cell is tapped.
+ */
+export default function TeamWeek({
+  team,
+  start,
+  today,
+  selected,
+  changed,
+  onCell,
+  onPickDay,
+}) {
   const { theme } = useApp();
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const people = team.employees.filter((e) => e.active !== false);
-  const gaps = Object.fromEntries(
-    days.map((d) => [
-      d,
-      positions(team, d).filter((p) => p.status === "vacant").length,
-    ]),
-  );
+  const pulse = usePulse(!!changed?.size);
   const cell = /** @type {const} */ ({
     flex: 1,
     minWidth: 0,
     alignItems: "center",
   });
+  // Rows grouped by crew, as managers set them under "עובדים" (anyone
+  // without a crew, e.g. a fixed-hours manager, comes last).
+  const groups = [
+    ...team.crews.map((c) => ({
+      key: c.id,
+      name: crewLabel(c),
+      members: people.filter((e) => crewOf(team, e.id, start)?.id === c.id),
+    })),
+    {
+      key: "none",
+      name: "ללא צוות",
+      members: people.filter((e) => !crewOf(team, e.id, start)),
+    },
+  ].filter((g) => g.members.length);
+  const renderRow = (e) => {
+    const rowActive = selected?.id === e.id;
+    return (
+      <Row key={e.id} style={{ gap: 3 }}>
+        <T
+          size={13}
+          weight={rowActive || e.id === team.me ? "heavy" : "bold"}
+          numberOfLines={1}
+          style={{
+            width: NAME_WIDTH,
+            paddingVertical: 4,
+            borderRadius: 8,
+            textAlign: "center",
+            overflow: "hidden",
+            backgroundColor: rowActive ? theme.ink : "transparent",
+            color: rowActive
+              ? theme.bg
+              : e.id === team.me
+                ? theme.accent
+                : theme.ink,
+          }}
+        >
+          {e.name}
+        </T>
+        {days.map((d) => {
+          const info = employeeDay(team, e.id, d);
+          const meta = META[info.type];
+          const isSelected = rowActive && selected.day === d;
+          const isChanged = changed?.has(`${e.id}|${d}`);
+          const body = (
+            <View
+              style={{
+                height: 34,
+                alignSelf: "stretch",
+                justifyContent: "center",
+                alignItems: "center",
+                borderRadius: 9,
+                backgroundColor:
+                  info.work || info.type === "absent"
+                    ? meta.vividBg
+                    : "transparent",
+                borderWidth: info.work || info.type === "absent" ? 0 : 1,
+                borderColor: theme.line,
+                overflow: "hidden",
+              }}
+            >
+              <Feather
+                name={/** @type {any} */ (meta.icon)}
+                size={15}
+                color={
+                  info.work || info.type === "absent"
+                    ? meta.vividInk
+                    : META.off.vividBg
+                }
+              />
+              {meta.secondaryBg && (
+                <View
+                  style={{
+                    position: "absolute",
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    height: 4,
+                    backgroundColor: meta.secondaryBg,
+                  }}
+                />
+              )}
+            </View>
+          );
+          return (
+            <Pressable
+              key={d}
+              onPress={() => (onCell ? onCell(e.id, d) : onPickDay(d))}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={`${e.name}, ${DOW[parse(d).getDay()]}: ${meta.label}${info.covering.length ? ", מגבה" : ""}${isChanged ? ", שונה בטיוטה" : ""}`}
+              style={({ pressed }) => [
+                cell,
+                {
+                  // Border + padding stay 5 so cells never shift.
+                  padding: isSelected ? 2 : 3,
+                  borderRadius: 11,
+                  // Selected: thick dark frame. In the draft: thin purple
+                  // frame (and a pulse). While pressed: accent frame.
+                  borderWidth: isSelected ? 3 : 2,
+                  borderColor: isSelected
+                    ? theme.ink
+                    : pressed
+                      ? theme.accent
+                      : isChanged
+                        ? DRAFT
+                        : "transparent",
+                  transform: [
+                    { scale: isSelected ? 1.08 : pressed ? 0.92 : 1 },
+                  ],
+                  zIndex: isSelected ? 2 : 0,
+                },
+              ]}
+            >
+              {isChanged ? (
+                <Animated.View style={{ alignSelf: "stretch", opacity: pulse }}>
+                  {body}
+                </Animated.View>
+              ) : (
+                body
+              )}
+              {info.covering.length > 0 && <BackupBadge />}
+            </Pressable>
+          );
+        })}
+      </Row>
+    );
+  };
   return (
     <View
       style={{
         backgroundColor: theme.surface,
         borderColor: theme.line,
         borderWidth: 1,
-        borderRadius: 22,
-        paddingVertical: 10,
-        paddingHorizontal: 6,
-        gap: 6,
+        borderRadius: 18,
+        paddingVertical: 6,
+        paddingHorizontal: 4,
+        gap: 4,
       }}
     >
       <Row style={{ gap: 3 }}>
         <View style={{ width: NAME_WIDTH }} />
-        {days.map((d) => (
-          <Pressable
-            key={d}
-            onPress={() => onPickDay(d)}
-            accessibilityRole="button"
-            accessibilityLabel={`יום ${DOW[parse(d).getDay()]}`}
-            style={[
-              cell,
-              {
-                paddingVertical: 4,
-                borderRadius: 10,
-                backgroundColor: d === today ? theme.accentSoft : undefined,
-              },
-            ]}
-          >
-            <T size={12} weight="bold" muted>
-              {DOW[parse(d).getDay()].slice(0, 1)}׳
-            </T>
-            <T size={13} weight="bold">
-              {parse(d).getDate()}
-            </T>
-            {gaps[d] > 0 && (
-              <View
-                style={{
-                  marginTop: 2,
-                  paddingHorizontal: 5,
-                  borderRadius: 8,
-                  backgroundColor: theme.danger,
-                }}
+        {days.map((d) => {
+          const active = selected?.day === d;
+          return (
+            <Pressable
+              key={d}
+              onPress={() => onPickDay(d)}
+              accessibilityRole="button"
+              accessibilityLabel={`יום ${DOW[parse(d).getDay()]}`}
+              style={[
+                cell,
+                {
+                  paddingVertical: 4,
+                  borderRadius: 10,
+                  backgroundColor: active
+                    ? theme.ink
+                    : d === today
+                      ? theme.accentSoft
+                      : undefined,
+                },
+              ]}
+            >
+              <T
+                size={12}
+                weight="bold"
+                style={{ color: active ? theme.bg : theme.muted }}
               >
-                <T size={11} weight="bold" style={{ color: "#FFF" }}>
-                  חסר {gaps[d]}
-                </T>
-              </View>
-            )}
-          </Pressable>
-        ))}
+                {DOW[parse(d).getDay()].slice(0, 1)}׳
+              </T>
+              <T
+                size={13}
+                weight="bold"
+                style={{ color: active ? theme.bg : theme.ink }}
+              >
+                {parse(d).getDate()}
+              </T>
+            </Pressable>
+          );
+        })}
       </Row>
-      {people.map((e) => (
-        <Row key={e.id} style={{ gap: 3 }}>
-          <T
-            size={13}
-            weight={e.id === team.me ? "heavy" : "bold"}
-            numberOfLines={1}
-            style={{
-              width: NAME_WIDTH,
-              color: e.id === team.me ? theme.accent : theme.ink,
-            }}
-          >
-            {e.name}
-          </T>
-          {days.map((d) => {
-            const info = employeeDay(team, e.id, d);
-            const meta = META[info.type];
-            const away = !info.work && info.absent;
-            return (
-              <Pressable
-                key={d}
-                onPress={() => onPickDay(d)}
-                accessibilityRole="button"
-                accessibilityLabel={`${e.name}, ${DOW[parse(d).getDay()]}: ${away ? "נעדר" : meta.label}${info.covering.length ? ", מגבה" : ""}`}
-                style={[
-                  cell,
-                  {
-                    height: 38,
-                    justifyContent: "center",
-                    borderRadius: 9,
-                    backgroundColor: away
-                      ? theme.soft
-                      : info.work
-                        ? meta.vividBg
-                        : "transparent",
-                    borderWidth: away || !info.work ? 1 : 0,
-                    borderColor: away ? theme.border : theme.line,
-                    overflow: "hidden",
-                  },
-                ]}
-              >
-                <Feather
-                  name={away ? "user-x" : /** @type {any} */ (meta.icon)}
-                  size={15}
-                  color={
-                    away
-                      ? theme.muted
-                      : info.work
-                        ? meta.vividInk
-                        : META.off.vividBg
-                  }
-                />
-                {info.covering.length > 0 && (
-                  <View
-                    style={{
-                      position: "absolute",
-                      top: 3,
-                      left: 3,
-                      width: 7,
-                      height: 7,
-                      borderRadius: 4,
-                      backgroundColor: theme.ink,
-                    }}
-                  />
-                )}
-                {meta.secondaryBg && (
-                  <View
-                    style={{
-                      position: "absolute",
-                      bottom: 0,
-                      left: 0,
-                      right: 0,
-                      height: 4,
-                      backgroundColor: meta.secondaryBg,
-                    }}
-                  />
-                )}
-              </Pressable>
-            );
-          })}
-        </Row>
+      {groups.map((g, i) => (
+        // A small label on a thin line: crews stay apart without scrolling.
+        <View key={g.key} style={{ gap: 2 }}>
+          <Row style={{ gap: 6, marginTop: i ? 2 : 0 }}>
+            <T size={10} weight="bold" muted>
+              {g.name}
+            </T>
+            <View
+              style={{ flex: 1, height: 1, backgroundColor: theme.border }}
+            />
+          </Row>
+          {g.members.map(renderRow)}
+        </View>
       ))}
-      <Row style={{ gap: 12, paddingTop: 4, paddingHorizontal: 4 }}>
-        <Row style={{ gap: 4 }}>
-          <View
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: 4,
-              backgroundColor: theme.ink,
-            }}
-          />
-          <T size={11} muted>
-            מגבה
-          </T>
-        </Row>
-        <Row style={{ gap: 4 }}>
-          <Feather name="user-x" size={12} color={theme.muted} />
-          <T size={11} muted>
-            נעדר
-          </T>
-        </Row>
-      </Row>
+      <View style={{ paddingTop: 4, paddingHorizontal: 4 }}>
+        <Legend draft={!!changed} draftColor={DRAFT} />
+      </View>
     </View>
   );
 }

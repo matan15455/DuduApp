@@ -1,18 +1,16 @@
 // Requests: what waits for my answer, my requests, and new ones.
 import React, { useState } from "react";
-import { Alert } from "react-native";
+import { Alert, View } from "react-native";
 import { router } from "expo-router";
 import { useApp } from "../../state/AppProvider";
-import { DOW, META, parse, shortDate } from "../../lib/schedule";
+import { META } from "../../lib/schedule";
 import { employeeName } from "../../lib/team";
 import { waitingForMe } from "../../lib/requests";
 import { respondOffer } from "../../services/team";
 import { Button, Card, Row, s, Screen, Section, T } from "../../components/ui";
+import { ShiftChip, Tile } from "../../components/bits";
 import InboxBell from "../../components/InboxBell";
 import RequestCard from "../../components/RequestCard";
-
-const line = (item) =>
-  `${DOW[parse(item.date).getDay()]} ${shortDate(item.date)} · ${META[item.slot].label}`;
 
 export default function Requests() {
   const { team, requests, requestAction, notify, now, theme } = useApp();
@@ -26,7 +24,7 @@ export default function Requests() {
     setBusy(w.offer.id);
     try {
       await requestAction(() => respondOffer(w.offer.id, accept));
-      notify(accept ? "תודה! האחראים עודכנו" : "התשובה נשלחה");
+      notify(accept ? "תודה! נשלח לאחראים" : "התשובה נשלחה");
     } catch (e) {
       Alert.alert("לא נשלח", e.message);
     } finally {
@@ -36,11 +34,12 @@ export default function Requests() {
 
   return (
     <Screen title="בקשות" action={<InboxBell />}>
-      <Row style={{ flexWrap: "wrap" }}>
-        <Button
-          title="חופשה / מילואים"
-          icon="sun"
-          style={s.grow}
+      <Row style={{ gap: 12 }}>
+        <Tile
+          title="היעדרות"
+          icon="user-x"
+          color={META.absent.vividBg}
+          ink={META.absent.vividInk}
           onPress={() =>
             router.push({
               pathname: "/request-new",
@@ -48,80 +47,66 @@ export default function Requests() {
             })
           }
         />
-        <Button
+        <Tile
           title="החלפה"
           icon="repeat"
-          style={s.grow}
+          color={META.afternoon.vividBg}
+          ink={META.afternoon.vividInk}
           onPress={() =>
             router.push({ pathname: "/request-new", params: { kind: "swap" } })
           }
         />
       </Row>
-      <Button
-        title="אני חולה / נקראתי למילואים"
-        icon="thermometer"
-        onPress={() =>
-          router.push({ pathname: "/request-new", params: { kind: "report" } })
-        }
-      />
 
-      {waiting.length > 0 && (
-        <Section>ממתין לתשובתך ({waiting.length})</Section>
-      )}
+      {waiting.length > 0 && <Section>מחכה לתשובה שלך</Section>}
       {waiting.map((w) => {
         const r = w.request;
-        const swapLines =
-          w.partner &&
-          r.items.map((i) =>
-            i.owner === team.me
-              ? `${name(r.requester)} ייקח ממך: ${line(i)}`
-              : `אתה תיקח: ${line(i)}`,
-          );
+        const swap = w.partner;
         return (
           <Card
             key={w.offer.id}
-            style={{
-              gap: 8,
-              borderColor: r.kind === "report" ? theme.danger : theme.accent,
-            }}
+            style={{ gap: 10, borderColor: theme.accent, borderWidth: 2 }}
           >
-            <T weight="bold">
-              {w.partner
-                ? `${name(r.requester)}: ${r.kind === "swap" ? "בקשת החלפה" : "מבקש שתיקח משמרת"}`
-                : `${name(w.item.owner)} צריך גיבוי${r.kind === "report" ? " (דחוף)" : ""}`}
+            <T size={17} weight="heavy">
+              {swap
+                ? `${name(r.requester)} רוצה ${r.kind === "swap" ? "להחליף איתך" : "שתיקח משמרת"}`
+                : `${name(w.item.owner)} מבקש שתגבה`}
             </T>
-            {w.partner ? (
-              swapLines.map((l) => <T key={l}>{l}</T>)
+            {swap ? (
+              r.items.map((i) => (
+                <View key={i.id} style={{ gap: 4 }}>
+                  <T size={13} weight="bold" muted>
+                    {i.owner === team.me ? "אתה נותן" : "אתה לוקח"}
+                  </T>
+                  <ShiftChip date={i.date} slot={i.slot} />
+                </View>
+              ))
             ) : (
-              <T>{line(w.item)}</T>
+              <ShiftChip date={w.item.date} slot={w.item.slot} />
             )}
             <Row>
               <Button
-                title={w.partner ? "מסכים" : "אני יכול"}
+                title="כן"
+                icon="check"
                 primary
                 style={s.grow}
                 disabled={!!busy}
                 onPress={() => answer(w, true)}
               />
               <Button
-                title={w.partner ? "לא מסכים" : "לא יכול"}
+                title="לא"
+                icon="x"
                 style={s.grow}
                 disabled={!!busy}
                 onPress={() => answer(w, false)}
               />
             </Row>
-            <Button
-              title="פרטים"
-              onPress={() =>
-                router.push({ pathname: "/request", params: { id: r.id } })
-              }
-            />
           </Card>
         );
       })}
 
       <Section>הבקשות שלי</Section>
-      {!mine.length && <T muted>אין בקשות עדיין.</T>}
+      {requests && !mine.length && <T muted>עוד אין בקשות.</T>}
       {mine.map((r) => (
         <RequestCard
           key={r.id}
@@ -132,7 +117,6 @@ export default function Requests() {
           }
         />
       ))}
-      {!requests && <T muted>טוען…</T>}
     </Screen>
   );
 }

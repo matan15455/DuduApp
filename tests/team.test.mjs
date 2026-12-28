@@ -4,6 +4,7 @@ import { addDays } from "../src/lib/schedule.js";
 import {
   absenceImpact,
   backupCandidates,
+  crewLabel,
   crewSlot,
   dayRoster,
   employeeDay,
@@ -135,7 +136,8 @@ test("cover shows on both calendars and a double shift uses the combined type", 
   assert.equal(dudu.hours, "06:00–22:00");
   assert.deepEqual(dudu.covering, ["beni"]);
   const beni = employeeDay(team, "beni", A);
-  assert.equal(beni.type, "off");
+  // Missing a rostered shift is an absence, not a rotation day off.
+  assert.equal(beni.type, "absent");
   assert.equal(beni.base, "afternoon");
   assert.equal(beni.absent, true);
   assert.equal(beni.typeChanged, true);
@@ -340,4 +342,62 @@ test("a double uses the hours managers set for it, unless edited per shift", () 
     ],
   });
   assert.equal(employeeDay(edited, "dudu", A).hours, "07:00–22:00");
+});
+
+test("a swapped-away shift is not an absence; a manual backup day is marked", () => {
+  const swapped = fixture({
+    assignments: [
+      {
+        date: A,
+        slot: "morning",
+        owner: "dudu",
+        filledBy: "beni",
+        reason: "swap",
+      },
+    ],
+  });
+  assert.equal(employeeDay(swapped, "dudu", A).type, "off");
+  const manual = fixture({
+    days: [
+      { date: A, employeeId: "dudu", type: "absent" },
+      { date: A, employeeId: "negev", type: "morning", covers: "dudu" },
+    ],
+  });
+  assert.equal(employeeDay(manual, "dudu", A).type, "absent");
+  assert.deepEqual(employeeDay(manual, "negev", A).covering, ["dudu"]);
+});
+
+test("crews are shown as צוות, whatever they were named before", () => {
+  assert.equal(crewLabel({ name: "משמרת 4" }), "צוות 4");
+  assert.equal(crewLabel({ name: "צוות 2" }), "צוות 2");
+  assert.equal(crewLabel({ name: "משמרתי" }), "משמרתי");
+  assert.equal(crewLabel(null), "");
+});
+
+test("a swap is not a backup: no backup mark for the one who took the shift", () => {
+  const swap = fixture({
+    assignments: [
+      {
+        date: A,
+        slot: "afternoon",
+        owner: "beni",
+        filledBy: "dudu",
+        reason: "swap",
+      },
+    ],
+  });
+  assert.deepEqual(employeeDay(swap, "dudu", A).covering, []);
+  assert.equal(employeeDay(swap, "dudu", A).type, "morningAfternoon");
+  const cover = fixture({
+    assignments: [
+      {
+        date: A,
+        slot: "afternoon",
+        owner: "beni",
+        filledBy: "dudu",
+        reason: "vacation",
+      },
+    ],
+  });
+  assert.deepEqual(employeeDay(cover, "dudu", A).covering, ["beni"]);
 });
