@@ -278,7 +278,8 @@ test("rotation change is effective-dated and orphans exceptions after it", () =>
     ],
   });
   team.crews[0].rotations.push({ from: addDays(A, 8), anchor: addDays(A, 8) });
-  assert.equal(crewSlot(team.crews[0], addDays(A, 7)), "afternoon");
+  // Day 7 of the cycle (4 mornings, 3 afternoons) is the first night.
+  assert.equal(crewSlot(team.crews[0], addDays(A, 7)), "night");
   assert.equal(crewSlot(team.crews[0], addDays(A, 8)), "morning");
   assert.equal(orphans(team, A, addDays(A, 20)).length, 1);
 });
@@ -400,4 +401,10 @@ test("a swap is not a backup: no backup mark for the one who took the shift", ()
     ],
   });
   assert.deepEqual(employeeDay(cover, "dudu", A).covering, ["beni"]);
+});
+
+test("the team cycle: 4 mornings, 3 afternoons, 4 nights, 1 afternoon, 4 off", () => {
+  const crew = { rotations: [{ from: "2020-01-01", anchor: A }] };
+  const seq = Array.from({ length: 16 }, (_, i) => crewSlot(crew, addDays(A, i)));
+  assert.deepEqual(seq.map((x) => x[0]).join(""), "mmmmaaannnnaoooo");
 });

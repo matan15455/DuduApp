@@ -221,7 +221,12 @@ export function BackupBadge({ size = 16 }) {
  * Key for the boards: rest day (by the rotation), absence (a work day not
  * worked), a backup day, and (managers) a change waiting in the draft.
  */
-export function Legend({ draft = false, draftColor = "#A855F7" }) {
+export function Legend({
+  draft = false,
+  draftColor = "#A855F7",
+  rest = true,
+  shifts = false,
+}) {
   const item = (key, swatch, label) => (
     <Row key={key} style={{ gap: 4 }}>
       {swatch}
@@ -230,7 +235,7 @@ export function Legend({ draft = false, draftColor = "#A855F7" }) {
       </T>
     </Row>
   );
-  const box = (bg, icon, ink) => (
+  const box = (bg, icon, ink, stripe = null) => (
     <View
       style={{
         width: 18,
@@ -239,12 +244,25 @@ export function Legend({ draft = false, draftColor = "#A855F7" }) {
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: bg,
+        overflow: "hidden",
       }}
     >
       <Feather name={icon} size={11} color={ink} />
+      {stripe && (
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 3,
+            backgroundColor: stripe,
+          }}
+        />
+      )}
     </View>
   );
-  return (
+  const line = (children) => (
     <View
       style={{
         flexDirection: "row-reverse",
@@ -254,11 +272,18 @@ export function Legend({ draft = false, draftColor = "#A855F7" }) {
         direction: "ltr",
       }}
     >
-      {item(
-        "off",
-        box(META.off.vividBg, META.off.icon, META.off.vividInk),
-        "חופש לפי הסבב",
-      )}
+      {children}
+    </View>
+  );
+  // Part 1: marks on a day. Part 2 (optional): what each shift icon means.
+  const marks = line(
+    <>
+      {rest &&
+        item(
+          "off",
+          box(META.off.vividBg, META.off.icon, META.off.vividInk),
+          "חופש לפי הסבב",
+        )}
       {item(
         "absent",
         box(META.absent.vividBg, META.absent.icon, META.absent.vividInk),
@@ -285,6 +310,36 @@ export function Legend({ draft = false, draftColor = "#A855F7" }) {
           />,
           "בטיוטה",
         )}
+    </>,
+  );
+  if (!shifts) return marks;
+  const types = [
+    ["morning", "בוקר"],
+    ["afternoon", "צהריים"],
+    ["night", "לילה"],
+    ["off", "חופש"],
+    ["morningAfternoon", "בוקר+צהריים"],
+    ["afternoonNight", "צהריים+לילה"],
+    ["special", "שעות אחרות"],
+  ];
+  return (
+    <View style={{ gap: 6 }}>
+      {marks}
+      <View style={{ height: 1, backgroundColor: "#8883" }} />
+      {line(
+        types.map(([t, label]) =>
+          item(
+            t,
+            box(
+              META[t].vividBg,
+              META[t].icon,
+              META[t].vividInk,
+              META[t].secondaryBg,
+            ),
+            label,
+          ),
+        ),
+      )}
     </View>
   );
 }

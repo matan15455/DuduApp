@@ -115,6 +115,12 @@ export const publishDraft = (expected, ids = null, summary = "") =>
 export const fetchInbox = () => call("my_notifications");
 export const markRead = (ids = null) =>
   call("mark_notifications_read", { p_ids: ids });
+/** Delete my notifications (all when ids is null). */
+export const deleteNotifications = (ids = null) =>
+  call("delete_notifications", { p_ids: ids });
+/** Clear finished requests from my list (all of them when ids is null). */
+export const dismissRequests = (ids = null) =>
+  call("dismiss_requests", { p_ids: ids });
 export const registerPushToken = (token, platform) =>
   call("register_push_token", { p_token: token, p_platform: platform });
 /** Managers: audit rows, newest first, optionally for one key. */
@@ -156,6 +162,9 @@ export const submitRequest = ({
   });
 export const offerBackup = (item, candidates) =>
   call("offer_backup", { p_item: item, p_candidates: candidates });
+/** The swap partner agrees (or not), even when nothing of theirs is offered. */
+export const respondSwap = (request, accept) =>
+  call("respond_swap", { p_request: request, p_accept: accept });
 export const respondOffer = (offer, accept) =>
   call("respond_offer", { p_offer: offer, p_accept: accept });
 export const approveRequest = (id, self = false, note = "") =>

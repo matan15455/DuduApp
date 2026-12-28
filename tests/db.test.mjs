@@ -951,3 +951,117 @@ test("a backup's manual day records whom it covers", async () => {
     ids["דודו"],
   ]);
 });
+
+/** A day when \`off\` is off by the rotation and \`works\` works, from today+offset. */
+async function offWhileWorks(snapshot, off, works, offset = 2) {
+  const team = await snapshot();
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jerusalem",
+  }).format(new Date());
+  for (let n = offset; n < offset + 30; n++) {
+    const d = new Date(`${today}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    const day = d.toISOString().slice(0, 10);
+    const list = positions(team, day);
+    const theirs = list.find((p) => p.owner === works);
+    if (!list.some((p) => p.owner === off) && theirs)
+      return { date: day, slot: theirs.slot, owner: works, needsCover: true };
+  }
+  throw new Error("no such day");
+}
+
+test("on a day off you can take a colleague's shift; they agree, a manager approves", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  const item = await offWhileWorks(snapshot, ids["דודו"], ids["בני"]);
+  const id = await submit(rpc, "swap", [item], { partner: ids["בני"] });
+
+  await as("בני");
+  assert.ok((await inbox(rpc)).items.some((n) => n.title === "בקשת החלפה"));
+  await rpc("select public.respond_swap($1, true)", [id]);
+  await as("עומרי");
+  await rpc("select public.approve_request($1)", [id]);
+  const team = await snapshot();
+  assert.equal(employeeDay(team, ids["דודו"], item.date).type, item.slot);
+  assert.equal(employeeDay(team, ids["בני"], item.date).type, "off");
+  // A swap is not a backup.
+  assert.deepEqual(employeeDay(team, ids["דודו"], item.date).covering, []);
+});
+
+test("only the partner answers a swap, once", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  const item = await offWhileWorks(snapshot, ids["דודו"], ids["בני"]);
+  const id = await submit(rpc, "swap", [item], { partner: ids["בני"] });
+  await as("אלעד");
+  await rejects(rpc("select public.respond_swap($1, true)", [id]), /forbidden/);
+  await as("בני");
+  await rpc("select public.respond_swap($1, false)", [id]);
+  await rejects(
+    rpc("select public.respond_swap($1, true)", [id]),
+    /request_closed/,
+  );
+});
+
+test("an absence asks several people per shift; the first to agree covers it", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  const item = await shiftOf(snapshot, ids["דודו"]);
+  const id = await submit(
+    rpc,
+    "absence",
+    [{ ...item, backups: [ids["אלעד"], ids["נגב"]] }],
+    { reason: "vacation" },
+  );
+  const req = (await requests(rpc)).mine.find((r) => r.id === id);
+  assert.deepEqual(
+    req.items[0].offers.map((o) => o.candidate).sort(),
+    [ids["אלעד"], ids["נגב"]].sort(),
+  );
+  await as("נגב");
+  await rpc("select public.respond_offer($1, true)", [
+    (await offerFor(rpc, id, ids["נגב"])).id,
+  ]);
+  await as("אלעד");
+  const mine = (await requests(rpc)).mine.find((r) => r.id === id);
+  assert.equal(
+    mine.items[0].offers.find((o) => o.candidate === ids["אלעד"]).status,
+    "cancelled",
+  );
+});
+
+test("each employee clears finished requests and their own notifications", async () => {
+  const { as, rpc, snapshot, ids } = await setup();
+  await as("דודו");
+  const item = await shiftOf(snapshot, ids["דודו"]);
+  const done = await submit(rpc, "absence", [item], { reason: "vacation" });
+  await rpc("select public.cancel_request($1)", [done]);
+  const item2 = await shiftOf(snapshot, ids["דודו"], 20);
+  const open = await submit(rpc, "absence", [item2], { reason: "vacation" });
+  // Clearing all hides only the finished one; the pending one stays.
+  await rpc("select public.dismiss_requests()");
+  assert.deepEqual(
+    (await requests(rpc)).mine.map((r) => r.id),
+    [open],
+  );
+  await rpc("select public.dismiss_requests($1)", [[open]]);
+  assert.deepEqual(
+    (await requests(rpc)).mine.map((r) => r.id),
+    [open],
+  );
+
+  // Managers still see what was cleared by the employee.
+  await as("עומרי");
+  assert.ok((await requests(rpc)).open.some((r) => r.id === open));
+  const before = (await inbox(rpc)).items.length;
+  assert.ok(before > 0);
+  await rpc("select public.delete_notifications($1)", [
+    [(await inbox(rpc)).items[0].id],
+  ]);
+  assert.equal((await inbox(rpc)).items.length, before - 1);
+  await rpc("select public.delete_notifications()");
+  assert.equal((await inbox(rpc)).items.length, 0);
+  // Not someone else's.
+  await as("צביקה");
+  assert.ok((await inbox(rpc)).items.length > 0);
+});

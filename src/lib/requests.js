@@ -128,30 +128,33 @@ export function canApprove(r) {
 }
 
 /**
- * What waits for this employee's answer: backup offers, and swap/giveaway
- * requests where they are the partner (one entry per request).
+ * What waits for this employee's answer: backup offers, and swaps/handovers
+ * where they are the partner (one entry per request, answered as a whole).
  */
 export function waitingForMe(requests, me, now = new Date()) {
   const out = [];
   for (const r of requests) {
+    if (
+      (r.kind === "swap" || r.kind === "giveaway") &&
+      r.partner === me &&
+      r.status === "pending" &&
+      r.partnerStatus === "pending"
+    ) {
+      out.push({ request: r, item: r.items[0], offer: null, partner: true });
+      continue;
+    }
     const open =
       r.status === "pending" ||
       (r.kind === "report" && r.status === "approved");
-    if (!open) continue;
-    const mine = r.items.flatMap((item) =>
-      item.offers
-        .filter(
-          (o) =>
-            o.candidate === me &&
-            o.status === "pending" &&
-            new Date(o.expiresAt) > now,
+    if (!open || r.kind === "swap" || r.kind === "giveaway") continue;
+    for (const item of r.items)
+      for (const offer of item.offers)
+        if (
+          offer.candidate === me &&
+          offer.status === "pending" &&
+          new Date(offer.expiresAt) > now
         )
-        .map((offer) => ({ request: r, item, offer })),
-    );
-    if (!mine.length) continue;
-    if ((r.kind === "swap" || r.kind === "giveaway") && r.partner === me)
-      out.push({ ...mine[0], partner: true });
-    else out.push(...mine);
+          out.push({ request: r, item, offer, partner: false });
   }
   return out;
 }

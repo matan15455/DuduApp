@@ -26,11 +26,22 @@ export default function RequestCard({
   request,
   onPress,
   showRequester = false,
+  onDelete = undefined,
+  onLongPress = undefined,
 }) {
   const { theme } = useApp();
   const [icon, meta] = LOOK[request.kind] || ["file", META.off];
   return (
-    <Pressable accessibilityRole="button" onPress={onPress}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={
+        onLongPress ? "לחיצה ארוכה לביטול או מחיקה" : undefined
+      }
+      onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+    >
       <Card style={{ gap: 8 }}>
         <Row>
           <View
@@ -54,7 +65,18 @@ export default function RequestCard({
             </T>
             <StatusChip team={team} request={request} />
           </View>
-          <Feather name="chevron-left" size={18} color={theme.muted} />
+          {onDelete ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="מחק מהרשימה"
+              hitSlop={10}
+              onPress={onDelete}
+            >
+              <Feather name="trash-2" size={18} color={theme.muted} />
+            </Pressable>
+          ) : (
+            <Feather name="chevron-left" size={18} color={theme.muted} />
+          )}
         </Row>
       </Card>
     </Pressable>

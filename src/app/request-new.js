@@ -1,4 +1,5 @@
-// New request: a vacation, or a shift swap / handover.
+// New request: an absence (asking people to back up each shift), or a swap /
+// handover — including taking a colleague's shift on your day off.
 import React, { useMemo, useState } from "react";
 import { Alert, ScrollView, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -19,13 +20,13 @@ import {
 } from "../components/ui";
 import { NameChip, ShiftChip } from "../components/bits";
 
-/** Everyone else, as a row of colored name chips to pick from. */
-function People({ team, selected, onSelect, exclude }) {
+/** Everyone else as compact name chips in one scrolling row. */
+function People({ team, selected, onToggle, exclude }) {
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 4, flexDirection: "row-reverse" }}
+      contentContainerStyle={{ gap: 2, flexDirection: "row-reverse" }}
       style={{ direction: "ltr" }}
     >
       {team.employees
@@ -33,45 +34,48 @@ function People({ team, selected, onSelect, exclude }) {
         .map((e) => (
           <NameChip
             key={e.id}
+            compact
             team={team}
             id={e.id}
             name={e.name}
-            selected={selected === e.id}
-            onPress={() => onSelect(selected === e.id ? "" : e.id)}
+            selected={selected.includes(e.id)}
+            onPress={() => onToggle(e.id)}
           />
         ))}
     </ScrollView>
   );
 }
 
-/** The employee's shift on a picked day, or a note that they do not work. */
-function DayShift({ item, who }) {
+/** Someone's shift on a day, or that they are off. */
+function DayShift({ item, offText }) {
   if (item) return <ShiftChip date={item.date} slot={item.slot} />;
   return (
     <Card style={{ paddingVertical: 12 }}>
-      <T muted>{who} לא עובד ביום הזה. בחר יום אחר.</T>
+      <T muted>{offText}</T>
     </Card>
   );
 }
+
+const keyOf = (i) => `${i.date}|${i.slot}|${i.owner}`;
 
 export default function RequestNew() {
   const params = useLocalSearchParams();
   const kind = String(params.kind) === "swap" ? "swap" : "absence";
   const { team, today, theme, requestAction, notify } = useApp();
   // Opened from a day in the calendar: start on that day.
-  const tomorrow =
+  const first =
     typeof params.date === "string" &&
     /^\d{4}-\d{2}-\d{2}$/.test(params.date) &&
     params.date >= today
       ? params.date
       : addDays(today, 1);
-  const [from, setFrom] = useState(tomorrow);
-  const [to, setTo] = useState(tomorrow);
-  const [backup, setBackup] = useState("");
+  const [from, setFrom] = useState(first);
+  const [to, setTo] = useState(first);
+  const [backups, setBackups] = useState({}); // item key → [employee ids]
   const [partner, setPartner] = useState("");
-  const [myDay, setMyDay] = useState(tomorrow);
-  const [giveaway, setGiveaway] = useState(false);
-  const [theirDay, setTheirDay] = useState(tomorrow);
+  const [myDay, setMyDay] = useState(first);
+  const [takeNothing, setTakeNothing] = useState(false);
+  const [theirDay, setTheirDay] = useState(first);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const items = useMemo(
@@ -125,8 +129,15 @@ export default function RequestNew() {
   if (kind === "swap") {
     const mine = ownItem(team, me, myDay);
     const theirs =
-      partner && !giveaway ? ownItem(team, partner, theirDay) : null;
-    const ready = partner && mine && (giveaway || theirs);
+      partner && !takeNothing ? ownItem(team, partner, theirDay) : null;
+    // Give mine and take theirs, give mine only, or (on my day off) take theirs.
+    const chosen = [mine, theirs].filter(Boolean);
+    const ready =
+      partner &&
+      chosen.length > 0 &&
+      (mine || theirs) &&
+      !(takeNothing && !mine);
+    const giveaway = takeNothing && !!mine;
     return (
       <Screen
         title="החלפת משמרת"
@@ -139,7 +150,6 @@ export default function RequestNew() {
             primary
             disabled={busy || !ready}
             onPress={() => {
-              const chosen = giveaway ? [mine] : [mine, theirs];
               const dates = chosen.map((i) => i.date).sort();
               send(
                 {
@@ -159,14 +169,24 @@ export default function RequestNew() {
         <Section>1 · עם מי?</Section>
         <People
           team={team}
-          selected={partner}
-          onSelect={setPartner}
+          selected={partner ? [partner] : []}
+          onToggle={(id) => setPartner((p) => (p === id ? "" : id))}
           exclude={[me]}
         />
 
-        <Section>2 · איזו משמרת שלך?</Section>
-        <PickerField label="ביום" value={myDay} onChange={setMyDay} />
-        <DayShift item={mine} who="אתה" />
+        <Section>2 · היום שלך</Section>
+        <PickerField
+          label="ביום"
+          value={myDay}
+          onChange={(d) => {
+            setMyDay(d);
+            setTheirDay(d);
+          }}
+        />
+        <DayShift
+          item={mine}
+          offText="אתה בחופש ביום הזה. אפשר לקחת משמרת שלו."
+        />
 
         {!!partner && (
           <>
@@ -174,25 +194,29 @@ export default function RequestNew() {
             <Row>
               <Button
                 title="משמרת שלו"
-                selected={!giveaway}
+                selected={!takeNothing}
                 style={s.grow}
-                onPress={() => setGiveaway(false)}
+                onPress={() => setTakeNothing(false)}
               />
               <Button
                 title="כלום, רק למסור"
-                selected={giveaway}
+                selected={takeNothing}
+                disabled={!mine}
                 style={s.grow}
-                onPress={() => setGiveaway(true)}
+                onPress={() => setTakeNothing(true)}
               />
             </Row>
-            {!giveaway && (
+            {!takeNothing && (
               <>
                 <PickerField
                   label="ביום"
                   value={theirDay}
                   onChange={setTheirDay}
                 />
-                <DayShift item={theirs} who={name(partner)} />
+                <DayShift
+                  item={theirs}
+                  offText={`${name(partner)} לא עובד ביום הזה. בחר יום אחר.`}
+                />
               </>
             )}
           </>
@@ -202,38 +226,52 @@ export default function RequestNew() {
     );
   }
 
-  const cover = items.filter((i) => i.needsCover);
+  // Absence: each shift that needs cover can ask whoever the employee wants.
+  const toggle = (item, id) =>
+    setBackups((b) => {
+      const list = b[keyOf(item)] || [];
+      return {
+        ...b,
+        [keyOf(item)]: list.includes(id)
+          ? list.filter((x) => x !== id)
+          : [...list, id],
+      };
+    });
   return (
     <Screen
       title="בקשת היעדרות"
       action={close}
       keyboardAware
       footer={
-        <Button
-          title="שלח לאחראים"
-          icon="send"
-          primary
-          disabled={busy || !items.length || to < from}
-          onPress={() =>
-            send(
-              {
-                kind: "absence",
-                reason: "vacation",
-                from,
-                to,
-                note,
-                items: items.map(({ date, slot, owner, needsCover }) => ({
-                  date,
-                  slot,
-                  owner,
-                  needsCover,
-                  ...(backup && needsCover ? { backup } : {}),
-                })),
-              },
-              "הבקשה נשלחה",
-            )
-          }
-        />
+        <View style={{ gap: 8 }}>
+          <Button
+            title="שלח"
+            icon="send"
+            primary
+            disabled={busy || !items.length || to < from}
+            onPress={() =>
+              send(
+                {
+                  kind: "absence",
+                  reason: "vacation",
+                  from,
+                  to,
+                  note,
+                  items: items.map(({ date, slot, owner, needsCover }) => ({
+                    date,
+                    slot,
+                    owner,
+                    needsCover,
+                    ...(needsCover
+                      ? { backups: backups[keyOf({ date, slot, owner })] || [] }
+                      : {}),
+                  })),
+                },
+                "הבקשה נשלחה",
+              )
+            }
+          />
+        </View>
       }
     >
       <Row>
@@ -247,31 +285,25 @@ export default function RequestNew() {
         />
         <PickerField label="עד תאריך" value={to} onChange={setTo} />
       </Row>
-      <Section>
-        {items.length
-          ? `המשמרות שלך (${items.length})`
-          : "אין לך משמרות בתאריכים האלה"}
-      </Section>
-      <View style={{ gap: 8 }}>
-        {items.map((i) => (
-          <ShiftChip
-            key={`${i.date}${i.slot}${i.owner}`}
-            date={i.date}
-            slot={i.slot}
-          />
-        ))}
-      </View>
-      {cover.length > 0 && (
-        <>
-          <Section>סיכמת עם מישהו שיגבה? (רשות)</Section>
-          <People
-            team={team}
-            selected={backup}
-            onSelect={setBackup}
-            exclude={[me]}
-          />
-        </>
-      )}
+      {!items.length && <T muted>אין לך משמרות בתאריכים האלה.</T>}
+      {items.map((i) => (
+        <Card key={keyOf(i)} style={{ gap: 8, padding: 12 }}>
+          <ShiftChip date={i.date} slot={i.slot} />
+          {i.needsCover && (
+            <>
+              <T size={13} weight="bold" muted>
+                למי לשלוח בקשת גיבוי? (אפשר כמה)
+              </T>
+              <People
+                team={team}
+                selected={backups[keyOf(i)] || []}
+                onToggle={(id) => toggle(i, id)}
+                exclude={[me, i.owner]}
+              />
+            </>
+          )}
+        </Card>
+      ))}
       {noteField}
     </Screen>
   );

@@ -136,6 +136,7 @@ test("waiting for me: live offers only, one entry per swap", () => {
     id: "r3",
     kind: "swap",
     partner: "beni",
+    partnerStatus: "pending",
     items: [
       { id: "s1", needsCover: true, offers: [offer("beni", "pending")] },
       { id: "s2", needsCover: true, offers: [offer("beni", "pending")] },

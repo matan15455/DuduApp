@@ -15,7 +15,29 @@ import { addDays, diffDays, parse } from "./dates.js";
 /** @typedef {{hours: Record<string, string[]>, employees: Employee[], crews: Crew[], fixed: FixedPattern[], assignments: Assignment[], extras: Extra[], days?: ManualDay[], isHoliday?: (day: string) => boolean}} Team */
 
 export const SLOTS = /** @type {Slot[]} */ (["morning", "afternoon", "night"]);
-const ROTATION = ["morning", "afternoon", "night", "off"];
+/**
+ * The team's 16-day cycle, day by day from the anchor, as in the team's
+ * attendance sheet: 4 mornings, 3 afternoons, 4 nights, 1 afternoon, 4 off.
+ * Crews four days apart always cover each slot exactly once.
+ */
+export const CYCLE = [
+  "morning",
+  "morning",
+  "morning",
+  "morning",
+  "afternoon",
+  "afternoon",
+  "afternoon",
+  "night",
+  "night",
+  "night",
+  "night",
+  "afternoon",
+  "off",
+  "off",
+  "off",
+  "off",
+];
 const HOUR = 3600000;
 export const LIMITS = { maxContinuousHours: 12, minRestHours: 8 };
 /** Absence reasons that make the employee unavailable all day (a swap does not). */
@@ -89,7 +111,7 @@ export function crewSlot(crew, day) {
     if (r.from <= day && (!current || r.from >= current.from)) current = r;
   if (!current) return null;
   const i = ((diffDays(day, current.anchor) % 16) + 16) % 16;
-  return ROTATION[Math.floor(i / 4)];
+  return CYCLE[i];
 }
 
 function interval(day, start, end) {

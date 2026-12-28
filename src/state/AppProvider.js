@@ -22,6 +22,7 @@ import {
   fetchInbox,
   fetchRequests,
   fetchSnapshot,
+  deleteNotifications,
   markRead,
   publishChanges,
   publishDraft,
@@ -150,6 +151,24 @@ export function AppProvider({ children }) {
   async function readInbox(ids = null) {
     await markRead(ids);
     await refreshInbox();
+  }
+  /** Delete notifications (all when ids is null); the list updates at once. */
+  async function clearInbox(ids = null) {
+    setInbox((box) =>
+      box
+        ? {
+            unread: ids
+              ? box.items.filter((n) => !n.read && !ids.includes(n.id)).length
+              : 0,
+            items: ids ? box.items.filter((n) => !ids.includes(n.id)) : [],
+          }
+        : box,
+    );
+    try {
+      await deleteNotifications(ids);
+    } finally {
+      await refreshInbox();
+    }
   }
   function refreshRequests() {
     if (!current.current.team?.me) return Promise.resolve();
@@ -366,6 +385,7 @@ export function AppProvider({ children }) {
         refreshRequests,
         requestAction,
         readInbox,
+        clearInbox,
         addDraft,
         removeDraft,
         publishFromDraft,

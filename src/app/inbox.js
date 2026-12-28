@@ -1,5 +1,5 @@
 import React from "react";
-import { Pressable } from "react-native";
+import { Alert, Pressable } from "react-native";
 import { router } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../state/AppProvider";
@@ -28,20 +28,42 @@ function ago(iso, now) {
 }
 
 export default function Inbox() {
-  const { inbox, readInbox, theme, now, notify } = useApp();
+  const { inbox, readInbox, clearInbox, theme, now, notify } = useApp();
+  const remove = (ids) => clearInbox(ids).catch((e) => notify(e.message));
   const items = inbox?.items || [];
   return (
     <Screen
       title="התראות"
       action={<Button title="סגור" onPress={() => router.back()} />}
     >
-      {inbox?.unread > 0 && (
-        <Button
-          title="סמן הכל כנקרא"
-          onPress={() => readInbox().catch((e) => notify(e.message))}
-        />
+      {items.length > 0 && (
+        <Row>
+          {inbox?.unread > 0 && (
+            <Button
+              title="סמן הכל כנקרא"
+              icon="check"
+              style={s.grow}
+              onPress={() => readInbox().catch((e) => notify(e.message))}
+            />
+          )}
+          <Button
+            title="נקה הכל"
+            icon="trash-2"
+            style={s.grow}
+            onPress={() =>
+              Alert.alert("למחוק את כל ההתראות?", "", [
+                { text: "ביטול", style: "cancel" },
+                {
+                  text: "מחק",
+                  style: "destructive",
+                  onPress: () => remove(null),
+                },
+              ])
+            }
+          />
+        </Row>
       )}
-      {!items.length && <T muted>אין התראות עדיין.</T>}
+      {!items.length && <T muted>אין התראות.</T>}
       {items.map((n) => (
         <Pressable
           key={n.id}
@@ -80,6 +102,14 @@ export default function Inbox() {
               <T size={12} muted>
                 {ago(n.createdAt, now.getTime())}
               </T>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="מחק התראה"
+                hitSlop={10}
+                onPress={() => remove([n.id])}
+              >
+                <Feather name="trash-2" size={17} color={theme.muted} />
+              </Pressable>
             </Row>
             <T>{n.body}</T>
           </Card>

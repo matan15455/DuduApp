@@ -190,75 +190,78 @@ export default function TeamWeek({
     );
   };
   return (
-    <View
-      style={{
-        backgroundColor: theme.surface,
-        borderColor: theme.line,
-        borderWidth: 1,
-        borderRadius: 18,
-        paddingVertical: 6,
-        paddingHorizontal: 4,
-        gap: 4,
-      }}
-    >
-      <Row style={{ gap: 3 }}>
-        <View style={{ width: NAME_WIDTH }} />
-        {days.map((d) => {
-          const active = selected?.day === d;
-          return (
-            <Pressable
-              key={d}
-              onPress={() => onPickDay(d)}
-              accessibilityRole="button"
-              accessibilityLabel={`יום ${DOW[parse(d).getDay()]}`}
-              style={[
-                cell,
-                {
-                  paddingVertical: 4,
-                  borderRadius: 10,
-                  backgroundColor: active
-                    ? theme.ink
-                    : d === today
-                      ? theme.accentSoft
-                      : undefined,
-                },
-              ]}
-            >
-              <T
-                size={12}
-                weight="bold"
-                style={{ color: active ? theme.bg : theme.muted }}
+    <>
+      <View
+        style={{
+          backgroundColor: theme.surface,
+          borderColor: theme.line,
+          borderWidth: 1,
+          borderRadius: 18,
+          paddingVertical: 6,
+          paddingHorizontal: 4,
+          gap: 4,
+        }}
+      >
+        <Row style={{ gap: 3 }}>
+          <View style={{ width: NAME_WIDTH }} />
+          {days.map((d) => {
+            const active = selected?.day === d;
+            return (
+              <Pressable
+                key={d}
+                onPress={() => onPickDay(d)}
+                accessibilityRole="button"
+                accessibilityLabel={`יום ${DOW[parse(d).getDay()]}`}
+                style={[
+                  cell,
+                  {
+                    paddingVertical: 4,
+                    borderRadius: 10,
+                    backgroundColor: active
+                      ? theme.ink
+                      : d === today
+                        ? theme.accentSoft
+                        : undefined,
+                  },
+                ]}
               >
-                {DOW[parse(d).getDay()].slice(0, 1)}׳
+                <T
+                  size={12}
+                  weight="bold"
+                  style={{ color: active ? theme.bg : theme.muted }}
+                >
+                  {DOW[parse(d).getDay()].slice(0, 1)}׳
+                </T>
+                <T
+                  size={13}
+                  weight="bold"
+                  style={{ color: active ? theme.bg : theme.ink }}
+                >
+                  {parse(d).getDate()}
+                </T>
+              </Pressable>
+            );
+          })}
+        </Row>
+        {groups.map((g, i) => (
+          // A small label on a thin line: crews stay apart without scrolling.
+          <View key={g.key} style={{ gap: 2 }}>
+            <Row style={{ gap: 6, marginTop: i ? 2 : 0 }}>
+              <T size={10} weight="bold" muted>
+                {g.name}
               </T>
-              <T
-                size={13}
-                weight="bold"
-                style={{ color: active ? theme.bg : theme.ink }}
-              >
-                {parse(d).getDate()}
-              </T>
-            </Pressable>
-          );
-        })}
-      </Row>
-      {groups.map((g, i) => (
-        // A small label on a thin line: crews stay apart without scrolling.
-        <View key={g.key} style={{ gap: 2 }}>
-          <Row style={{ gap: 6, marginTop: i ? 2 : 0 }}>
-            <T size={10} weight="bold" muted>
-              {g.name}
-            </T>
-            <View
-              style={{ flex: 1, height: 1, backgroundColor: theme.border }}
-            />
-          </Row>
-          {g.members.map(renderRow)}
-        </View>
-      ))}
-      <View style={{ paddingTop: 4, paddingHorizontal: 4 }}>
-        <Legend draft={!!changed} draftColor={DRAFT} />
+              <View
+                style={{ flex: 1, height: 1, backgroundColor: theme.border }}
+              />
+            </Row>
+            {g.members.map(renderRow)}
+          </View>
+        ))}
       </View>
-    </View>
+      {/* The key sits under the board, not inside it. */}
+      <View style={{ paddingHorizontal: 6, paddingTop: 8 }}>
+        <Legend draft={!!changed} draftColor={DRAFT} rest={false} shifts />
+      </View>
+    </>
   );
 }

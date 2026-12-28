@@ -153,21 +153,25 @@ export default function Day() {
               }}
             />
             {/* Team mode: ask for this very shift — a day off or a swap. */}
-            {team && info.work && day >= today && (
+            {/* Team mode: ask for this day — an absence (work days) or a
+                swap (also on a day off, to take a colleague's shift). */}
+            {team && day >= today && (
               <Row style={{ gap: 12 }}>
-                <Tile
-                  title="בקש היעדרות"
-                  icon="user-x"
-                  color={META.absent.vividBg}
-                  ink={META.absent.vividInk}
-                  style={{ minHeight: 76 }}
-                  onPress={() =>
-                    router.replace({
-                      pathname: "/request-new",
-                      params: { kind: "absence", date: day },
-                    })
-                  }
-                />
+                {info.work && (
+                  <Tile
+                    title="בקש היעדרות"
+                    icon="user-x"
+                    color={META.absent.vividBg}
+                    ink={META.absent.vividInk}
+                    style={{ minHeight: 76 }}
+                    onPress={() =>
+                      router.replace({
+                        pathname: "/request-new",
+                        params: { kind: "absence", date: day },
+                      })
+                    }
+                  />
+                )}
                 <Tile
                   title="החלפה"
                   icon="repeat"

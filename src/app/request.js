@@ -12,6 +12,7 @@ import {
   offerBackup,
   rejectRequest,
   respondOffer,
+  respondSwap,
 } from "../services/team";
 import { Button, Card, Row, s, Screen, Section, T } from "../components/ui";
 import { StatusChip } from "../components/RequestCard";
@@ -101,6 +102,37 @@ export default function Request() {
         {r.selfApproved && <T muted>אושר על ידי המבקש עצמו</T>}
       </Card>
 
+      {r.partner === me &&
+        r.status === "pending" &&
+        r.partnerStatus === "pending" && (
+          <Card style={{ gap: 8, borderColor: theme.accent, borderWidth: 2 }}>
+            <T weight="heavy">
+              {name(r.requester)} מבקש
+              {r.kind === "swap" ? " להחליף איתך" : " שתיקח משמרת"}. מסכים?
+            </T>
+            <Row>
+              <Button
+                title="כן"
+                icon="check"
+                primary
+                style={s.grow}
+                disabled={busy}
+                onPress={() =>
+                  act(() => respondSwap(r.id, true), "תודה! נשלח לאחראים")
+                }
+              />
+              <Button
+                title="לא"
+                icon="x"
+                style={s.grow}
+                disabled={busy}
+                onPress={() =>
+                  act(() => respondSwap(r.id, false), "התשובה נשלחה")
+                }
+              />
+            </Row>
+          </Card>
+        )}
       <Section>משמרות</Section>
       {r.items.map((item) => {
         const accepted = item.offers.find((o) => o.status === "accepted");
@@ -127,7 +159,7 @@ export default function Request() {
                 <Pill text={OFFER[o.status][0]} tone={OFFER[o.status][1]} />
               </Row>
             ))}
-            {myOffer && (
+            {myOffer && r.partner !== me && (
               <Row>
                 <Button
                   title="כן"
