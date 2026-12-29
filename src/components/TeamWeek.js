@@ -4,10 +4,12 @@ import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../state/AppProvider";
 import { addDays, DOW, META, parse } from "../lib/schedule";
 import { crewLabel, crewOf, employeeDay } from "../lib/team";
-import { Row, T } from "./ui";
+import { Row, s, T } from "./ui";
 import { BackupBadge, Legend } from "./bits";
 
 const NAME_WIDTH = 52;
+/** Day of the week as on a Hebrew calendar: יום א׳ … שבת. */
+const WEEKDAY = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 /** Frame color of cells changed in the draft. */
 export const DRAFT = "#A855F7";
 
@@ -51,7 +53,6 @@ export default function TeamWeek({
   selected,
   changed,
   onCell,
-  onPickDay,
 }) {
   const { theme } = useApp();
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
@@ -148,7 +149,7 @@ export default function TeamWeek({
           return (
             <Pressable
               key={d}
-              onPress={() => (onCell ? onCell(e.id, d) : onPickDay(d))}
+              onPress={() => onCell?.(e.id, d)}
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected }}
               accessibilityLabel={`${e.name}, ${DOW[parse(d).getDay()]}: ${meta.label}${info.covering.length ? ", מגבה" : ""}${isChanged ? ", שונה בטיוטה" : ""}`}
@@ -207,10 +208,10 @@ export default function TeamWeek({
           {days.map((d) => {
             const active = selected?.day === d;
             return (
-              <Pressable
+              // Day headers are labels only; they highlight with the selected cell.
+              <View
                 key={d}
-                onPress={() => onPickDay(d)}
-                accessibilityRole="button"
+                accessibilityRole="header"
                 accessibilityLabel={`יום ${DOW[parse(d).getDay()]}`}
                 style={[
                   cell,
@@ -226,20 +227,23 @@ export default function TeamWeek({
                 ]}
               >
                 <T
-                  size={12}
-                  weight="bold"
-                  style={{ color: active ? theme.bg : theme.muted }}
-                >
-                  {DOW[parse(d).getDay()].slice(0, 1)}׳
-                </T>
-                <T
-                  size={13}
-                  weight="bold"
+                  size={15}
+                  weight="heavy"
                   style={{ color: active ? theme.bg : theme.ink }}
                 >
-                  {parse(d).getDate()}
+                  {WEEKDAY[parse(d).getDay()]}
                 </T>
-              </Pressable>
+                <T
+                  size={11}
+                  weight="bold"
+                  style={[
+                    s.numbers,
+                    { color: active ? theme.bg : theme.muted },
+                  ]}
+                >
+                  {parse(d).getDate()}.{parse(d).getMonth() + 1}
+                </T>
+              </View>
             );
           })}
         </Row>

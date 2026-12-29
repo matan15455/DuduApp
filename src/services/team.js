@@ -14,75 +14,39 @@ export class TeamError extends Error {
     this.code = code;
   }
 }
-const messages = {
-  not_linked: "המכשיר לא מקושר לעובד. בחר מי אתה.",
-  dev_mode_off: "בחירת משתמש כבויה. פנה למנהל הסידור.",
-  forbidden: "הפעולה זמינה למנהלי סידור עבודה בלבד.",
-  version_conflict: "הסידור עודכן בינתיים. רענן ונסה שוב.",
-  unknown_employee: "העובד לא נמצא.",
-  past_rotation: "אפשר לשנות סבב רק מהיום והלאה.",
-  empty_draft: "אין שינויים בטיוטה.",
-  unknown_extra: "המשמרת המיוחדת כבר הוסרה.",
-  last_manager: "חייב להישאר לפחות מנהל סידור עבודה פעיל אחד.",
-  bad_type: "סוג משמרת לא מוכר.",
-  bad_hours: "שעות לא תקינות. לכל משמרת צריך שעת התחלה וסיום שונות.",
-  nothing_to_request: "אין משמרות בתאריכים שנבחרו.",
-  past_date: "אי אפשר לבקש על תאריך שעבר.",
-  reason_required: "בחר סיבה.",
-  partner_required: "בחר עם מי.",
-  forbidden_item: "אפשר לבקש רק על המשמרות שלך.",
-  swap_needs_own_shift: "בהחלפה צריך לבחור גם משמרת שלך.",
-  self_backup: "אי אפשר לגבות את עצמך.",
-  already_covered: "מישהו אחר כבר הסכים לגבות את המשמרת הזו.",
-  offer_closed: "הבקשה כבר לא פתוחה.",
-  offer_expired: "תוקף הבקשה פג.",
-  request_closed: "הבקשה כבר טופלה.",
-  missing_backup: "יש משמרות שעדיין אין להן מגבה שהסכים.",
-  partner_pending: "ממתין לתשובת העובד השני.",
-  own_request: "בקשה שלך מאשר מנהל הסידור השני.",
-  cancel_pending: "כבר נשלחה בקשת ביטול.",
-  no_candidates: "בחר לפחות עובד אחד.",
-  unknown_request: "הבקשה לא נמצאה.",
-};
+/**
+ * What the user sees: only a code, never how things work inside. Our own
+ * SQL error names are passed through as the server returned them; anything
+ * else becomes a short generic code (no raw server text is shown).
+ */
+export const errorText = (code) => `קוד שגיאה: ${code}`;
+const fail = (code) => new TeamError(code, errorText(code.toUpperCase()));
 
 async function call(fn, args) {
-  if (!supabase) throw new TeamError("disabled", "השרת לא מוגדר.");
+  if (!supabase) throw fail("config");
   const { data: session } = await supabase.auth.getSession();
   if (!session.session) {
     const { error } = await supabase.auth.signInAnonymously();
-    if (error) throw new TeamError("offline", "אין חיבור לשרת.");
+    if (error) throw fail("network");
   }
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw describeError(error);
   return data;
 }
 
-/**
- * Tell apart: our own error codes, a server missing newer SQL migrations, a
- * real network failure, and anything else (shown as the server said it).
- */
 function describeError(error) {
   const code = errorCode(error);
-  if (messages[code]) return new TeamError(code, messages[code]);
-  // A function or operation the server does not know yet.
-  if (
-    code === "unknown_op" ||
-    error.code === "PGRST202" ||
-    /could not find the function/i.test(error.message || "")
-  )
-    return new TeamError(
-      "outdated_server",
-      "השרת לא מעודכן. צריך להריץ ב־Supabase את קבצי ה־SQL החדשים (supabase/migrations).",
-    );
+  if (code) return fail(code);
+  if (error.code === "PGRST202") return fail("PGRST202");
   if (/network|fetch|timeout|hostname/i.test(error.message || ""))
-    return new TeamError("offline", "אין חיבור לשרת. נסה שוב בעוד רגע.");
-  return new TeamError(code || "server", `שגיאת שרת: ${error.message}`);
+    return fail("network");
+  return fail(/^[A-Z0-9]{3,8}$/.test(error.code || "") ? error.code : "server");
 }
 
 /** The signed-in session's JWT, for the import Worker. */
 export async function accessToken() {
   const { data } = (await supabase?.auth.getSession()) || { data: null };
-  if (!data?.session) throw new TeamError("offline", "אין חיבור לשרת.");
+  if (!data?.session) throw fail("network");
   return data.session.access_token;
 }
 

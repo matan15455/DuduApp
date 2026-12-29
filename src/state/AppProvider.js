@@ -18,6 +18,7 @@ import { registerForPush } from "../services/push";
 import {
   addToDraft,
   claimEmployee,
+  errorText,
   fetchDraft,
   fetchInbox,
   fetchRequests,
@@ -96,12 +97,16 @@ export function AppProvider({ children }) {
         try {
           syncWidgets(data);
         } catch {
-          setError("עדכון הווידג׳טים נכשל. נסה לפתוח שוב את האפליקציה.");
+          setError(errorText("WIDGETS"));
         }
         try {
           await syncReminders(data);
         } catch (e) {
-          if (active) setError(e.message || "לא הצלחנו לעדכן את התזכורות.");
+          // A missing permission is the user's to fix; anything else is a code.
+          if (active)
+            setError(
+              e.code === "permission" ? e.message : errorText("REMINDERS"),
+            );
         }
       })
       .catch(() => {
@@ -339,7 +344,11 @@ export function AppProvider({ children }) {
         } catch {
           /* Foreground persistence retries synchronization. */
         }
-        syncReminders(current.current).catch((e) => setError(e.message));
+        syncReminders(current.current).catch((e) =>
+          setError(
+            e.code === "permission" ? e.message : errorText("REMINDERS"),
+          ),
+        );
       }
     });
     return () => {

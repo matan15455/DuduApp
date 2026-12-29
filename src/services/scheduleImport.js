@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from "expo";
+import { errorText } from "./team";
 import { extractSchedule, reviewResponse } from "../lib/scheduleImport";
 
 const importUrl = () => (process.env.EXPO_PUBLIC_IMPORT_URL || "").trim();
@@ -72,9 +73,9 @@ export function importSetupError() {
     )
       throw new Error();
   } catch {
-    return "שירות הייבוא טרם הוגדר";
+    return errorText("IMPORT_CONFIG");
   }
-  if (!importToken()) return "חסר אסימון גישה לייבוא";
+  if (!importToken()) return errorText("IMPORT_TOKEN");
   return "";
 }
 
@@ -88,7 +89,7 @@ export async function pickSchedule(months = 1) {
 /** Lets the user pick an .xlsx and runs read(bytes) on it; null if canceled. */
 export async function pickWorkbook(read) {
   if (!requireOptionalNativeModule("ExpoDocumentPicker"))
-    throw new Error("נדרשת בניית פיתוח חדשה כדי להוסיף את בוחר הקבצים.");
+    throw new Error(errorText("PICKER_MISSING"));
   const DocumentPicker = require("expo-document-picker");
   const { File, Paths } = require("expo-file-system");
   const result = await DocumentPicker.getDocumentAsync({
@@ -190,33 +191,19 @@ async function requestRecognition(payload, token, signal) {
       } catch {
         /* body is not JSON */
       }
-      const messages = {
-        gemini_request: "Google דחתה את הגדרות בקשת הזיהוי (400).",
-        gemini_key: "מפתח Gemini שבשרת אינו תקף (401).",
-        gemini_access:
-          "אין לשרת הרשאה להשתמש ב־Gemini. בדוק את המפתח והפרויקט (403).",
-        gemini_model: "מודל Gemini שהוגדר בשרת אינו זמין (404).",
-        gemini_quota: "מכסת Gemini מוצתה. נסה מאוחר יותר.",
-        gemini_unavailable: "שירות Gemini אינו זמין כרגע.",
-        gemini_truncated: "תשובת הזיהוי נקטעה לפני סיום.",
-        gemini_incomplete: "Gemini לא החזיר זיהוי מלא.",
-        gemini_invalid_output:
-          "הזיהוי לא תאם לתאריכים או למבנה הנדרש. הלוח לא שונה.",
-        gemini_network: "השרת לא הצליח להשלים את החיבור ל־Gemini.",
-        unauthorized: "אין הרשאה לייבוא. הייבוא זמין לאחראי משמרות בלבד.",
-        setup: "חיבור השרת טרם הושלם.",
-        rate_limit: "נשלחו יותר מדי בקשות. המתן דקה ונסה שוב.",
-        timeout: "הזיהוי ארך זמן רב מדי.",
-        upstream: "השרת מחזיר שגיאה כללית. יש לפרוס את גרסת השרת המעודכנת.",
-      };
+      // Only a code: the user is not told how the import works inside.
       throw new Error(
-        messages[detail] || `הזיהוי לא הושלם (${response.status}).`,
+        errorText(
+          /^[a-z_]+$/.test(detail)
+            ? detail.toUpperCase()
+            : `HTTP_${response.status}`,
+        ),
       );
     }
     return await response.json();
   } catch (error) {
     if (controller.signal.aborted)
-      throw new Error(signal?.aborted ? "בוטל" : "הזיהוי ארך זמן רב מדי.");
+      throw new Error(signal?.aborted ? "בוטל" : errorText("TIMEOUT"));
     throw error;
   } finally {
     clearTimeout(timeout);

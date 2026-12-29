@@ -29,8 +29,9 @@ export function syncReminders(data) {
         permission.ios?.status === IosAuthorizationStatus.PROVISIONAL;
       await Notifications.cancelAllScheduledNotificationsAsync();
       if (data.reminder.on && !allowed)
-        throw new Error(
-          "אין הרשאה להתראות. אפשר להפעיל אותה בהגדרות ה־iPhone.",
+        throw Object.assign(
+          new Error("אין הרשאה להתראות. אפשר להפעיל אותה בהגדרות ה־iPhone."),
+          { code: "permission" },
         );
       for (const item of reminderPlan(data)) {
         await Notifications.scheduleNotificationAsync({
