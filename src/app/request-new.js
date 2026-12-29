@@ -13,7 +13,6 @@ import {
   Card,
   PickerField,
   Row,
-  s,
   Screen,
   Section,
   T,
@@ -74,7 +73,6 @@ export default function RequestNew() {
   const [backups, setBackups] = useState({}); // item key → [employee ids]
   const [partner, setPartner] = useState("");
   const [myDay, setMyDay] = useState(first);
-  const [takeNothing, setTakeNothing] = useState(false);
   const [theirDay, setTheirDay] = useState(first);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,16 +126,10 @@ export default function RequestNew() {
 
   if (kind === "swap") {
     const mine = ownItem(team, me, myDay);
-    const theirs =
-      partner && !takeNothing ? ownItem(team, partner, theirDay) : null;
-    // Give mine and take theirs, give mine only, or (on my day off) take theirs.
+    const theirs = partner ? ownItem(team, partner, theirDay) : null;
+    // A swap always takes a shift of theirs (and gives mine, if I work).
     const chosen = [mine, theirs].filter(Boolean);
-    const ready =
-      partner &&
-      chosen.length > 0 &&
-      (mine || theirs) &&
-      !(takeNothing && !mine);
-    const giveaway = takeNothing && !!mine;
+    const ready = !!partner && !!theirs;
     return (
       <Screen
         title="החלפת משמרת"
@@ -153,7 +145,7 @@ export default function RequestNew() {
               const dates = chosen.map((i) => i.date).sort();
               send(
                 {
-                  kind: giveaway ? "giveaway" : "swap",
+                  kind: "swap",
                   from: dates[0],
                   to: dates[dates.length - 1],
                   items: chosen,
@@ -190,35 +182,12 @@ export default function RequestNew() {
 
         {!!partner && (
           <>
-            <Section>3 · מה אתה לוקח ממנו?</Section>
-            <Row>
-              <Button
-                title="משמרת שלו"
-                selected={!takeNothing}
-                style={s.grow}
-                onPress={() => setTakeNothing(false)}
-              />
-              <Button
-                title="כלום, רק למסור"
-                selected={takeNothing}
-                disabled={!mine}
-                style={s.grow}
-                onPress={() => setTakeNothing(true)}
-              />
-            </Row>
-            {!takeNothing && (
-              <>
-                <PickerField
-                  label="ביום"
-                  value={theirDay}
-                  onChange={setTheirDay}
-                />
-                <DayShift
-                  item={theirs}
-                  offText={`${name(partner)} לא עובד ביום הזה. בחר יום אחר.`}
-                />
-              </>
-            )}
+            <Section>3 · איזו משמרת שלו אתה לוקח?</Section>
+            <PickerField label="ביום" value={theirDay} onChange={setTheirDay} />
+            <DayShift
+              item={theirs}
+              offText={`${name(partner)} לא עובד ביום הזה. בחר יום אחר.`}
+            />
           </>
         )}
         {noteField}

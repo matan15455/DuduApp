@@ -61,7 +61,7 @@ export default function Settings() {
             </T>
             <T muted>
               {[
-                me?.role === "manager" ? "אחראי משמרות" : "עובד",
+                me?.role === "manager" ? "מנהל סידור עבודה" : "עובד",
                 crewLabel(crew),
               ]
                 .filter(Boolean)
@@ -85,9 +85,24 @@ export default function Settings() {
           <T size={14} muted>
             {team.manager
               ? "השעות חלות על כל הצוות. שינוי שעות ליום מסוים נעשה מלוח הצוות."
-              : "השעות והסבב נקבעים על ידי אחראי המשמרות. אם משהו לא נכון, פנה לאחראי."}
+              : "השעות והסבב נקבעים על ידי מנהלי סידור העבודה. אם משהו לא נכון, פנה אליהם."}
           </T>
           <TeamHours />
+          {team.manager && (
+            <>
+              <Section>ניהול</Section>
+              <Button
+                title="עובדים ומשמרות"
+                icon="users"
+                onPress={() => router.push("/employees")}
+              />
+              <Button
+                title="היסטוריית שינויים"
+                icon="clock"
+                onPress={() => router.push("/history")}
+              />
+            </>
+          )}
         </>
       )}
       {!team && (

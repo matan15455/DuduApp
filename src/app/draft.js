@@ -32,7 +32,7 @@ export default function Draft() {
       title="טיוטה"
       subtitle={
         items.length
-          ? `${items.length} שינויים ממתינים · משותפת לשני האחראים`
+          ? `${items.length} שינויים ממתינים · משותפת למנהלי הסידור`
           : "אין שינויים ממתינים"
       }
     >

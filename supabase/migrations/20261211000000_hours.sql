@@ -2,7 +2,7 @@
 -- two doubles, and the default for a shift with custom hours.
 
 update public.settings set hours =
-  '{"morningAfternoon":["06:00","22:00"],"afternoonNight":["14:00","06:00"],"special":["11:00","19:00"]}'::jsonb
+  '{"morningAfternoon":["07:00","19:00"],"afternoonNight":["19:00","07:00"],"special":["11:00","19:00"]}'::jsonb
   || hours;
 
 create function public.settings_save_hours(p_hours jsonb) returns bigint

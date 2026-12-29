@@ -115,7 +115,7 @@ export default function Employee() {
           onPress={() => set({ role: "worker" })}
         />
         <Button
-          title="אחראי משמרות"
+          title="מנהל סידור עבודה"
           selected={form.role === "manager"}
           style={s.grow}
           onPress={() => set({ role: "manager" })}
@@ -139,7 +139,7 @@ export default function Employee() {
           </T>
         )}
       </Card>
-      <Section>צוות</Section>
+      <Section>משמרת</Section>
       <Row style={{ flexWrap: "wrap" }}>
         {team.crews.map((c) => (
           <Button
@@ -149,7 +149,11 @@ export default function Employee() {
             onPress={() => setCrew(c.id)}
           />
         ))}
-        <Button title="ללא צוות" selected={!crew} onPress={() => setCrew("")} />
+        <Button
+          title="ללא משמרת"
+          selected={!crew}
+          onPress={() => setCrew("")}
+        />
       </Row>
       {crew !== current && (
         <PickerField label="החל מתאריך" value={from} onChange={setFrom} />

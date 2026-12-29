@@ -72,7 +72,7 @@ export default function TeamWeek({
     })),
     {
       key: "none",
-      name: "ללא צוות",
+      name: "ללא משמרת",
       members: people.filter((e) => !crewOf(team, e.id, start)),
     },
   ].filter((g) => g.members.length);

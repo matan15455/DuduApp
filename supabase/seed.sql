@@ -17,10 +17,10 @@ begin
   insert into public.employees (name, role, aliases, sort) values ('נגב', 'worker', '{נגב}', 5) returning id into negev;
   insert into public.employees (name, role, aliases, sort) values ('צביקה', 'manager', '{צביקה}', 6) returning id into zvika;
 
-  insert into public.crews (name, sort) values ('צוות 1', 1) returning id into c1;
-  insert into public.crews (name, sort) values ('צוות 2', 2) returning id into c2;
-  insert into public.crews (name, sort) values ('צוות 3', 3) returning id into c3;
-  insert into public.crews (name, sort) values ('צוות 4', 4) returning id into c4;
+  insert into public.crews (name, sort) values ('משמרת 1', 1) returning id into c1;
+  insert into public.crews (name, sort) values ('משמרת 2', 2) returning id into c2;
+  insert into public.crews (name, sort) values ('משמרת 3', 3) returning id into c3;
+  insert into public.crews (name, sort) values ('משמרת 4', 4) returning id into c4;
 
   insert into public.crew_members (crew_id, employee_id) values
     (c1, dudu), (c2, beni), (c3, elad), (c4, omri), (c4, negev);

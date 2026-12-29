@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
 import { useApp } from "../../state/AppProvider";
 import { T } from "../../components/ui";
-import { attentionCount } from "../../lib/ops";
 import { waitingForMe } from "../../lib/requests";
 const tabs = {
   index: ["לוח", "calendar"],
@@ -17,22 +16,23 @@ const tabs = {
   settings: ["הגדרות", "settings"],
 };
 function TabBar({ state, emitter, navigateToTab }) {
-  const { theme, team, draft, requests, now } = useApp(),
+  const { theme, team, requests, now } = useApp(),
     insets = useSafeAreaInsets();
-  // Team mode: team, requests and (managers) manage tabs; "am I free" and
-  // share move into the calendar header to keep the bar at five tabs.
+  // Team mode: team and requests tabs; "am I free" and share move into the
+  // calendar header. Managers have no separate tab: requests are under
+  // "בקשות", the draft on the team board, employees and history in settings.
   const hidden = (name) =>
     (["team", "requests"].includes(name) && !team) ||
-    (name === "manage" && !team?.manager) ||
+    name === "manage" ||
     (["share", "check"].includes(name) && !!team);
   const badges = {
-    manage:
-      attentionCount(team, draft) +
-      (team?.manager
-        ? (requests?.open || []).filter((r) => r.status === "pending").length
-        : 0),
     requests: team
-      ? waitingForMe(requests?.mine || [], team.me, now).length
+      ? waitingForMe(requests?.mine || [], team.me, now).length +
+        (team.manager
+          ? (requests?.open || []).filter(
+              (r) => r.status === "pending" && r.requester !== team.me,
+            ).length
+          : 0)
       : 0,
   };
   return (

@@ -368,10 +368,10 @@ test("a swapped-away shift is not an absence; a manual backup day is marked", ()
   assert.deepEqual(employeeDay(manual, "negev", A).covering, ["dudu"]);
 });
 
-test("crews are shown as צוות, whatever they were named before", () => {
-  assert.equal(crewLabel({ name: "משמרת 4" }), "צוות 4");
-  assert.equal(crewLabel({ name: "צוות 2" }), "צוות 2");
-  assert.equal(crewLabel({ name: "משמרתי" }), "משמרתי");
+test("crews are shown as משמרת, whatever they were named before", () => {
+  assert.equal(crewLabel({ name: "צוות 4" }), "משמרת 4");
+  assert.equal(crewLabel({ name: "משמרת 2" }), "משמרת 2");
+  assert.equal(crewLabel({ name: "צוותי" }), "צוותי");
   assert.equal(crewLabel(null), "");
 });
 
@@ -405,6 +405,8 @@ test("a swap is not a backup: no backup mark for the one who took the shift", ()
 
 test("the team cycle: 4 mornings, 3 afternoons, 4 nights, 1 afternoon, 4 off", () => {
   const crew = { rotations: [{ from: "2020-01-01", anchor: A }] };
-  const seq = Array.from({ length: 16 }, (_, i) => crewSlot(crew, addDays(A, i)));
+  const seq = Array.from({ length: 16 }, (_, i) =>
+    crewSlot(crew, addDays(A, i)),
+  );
   assert.deepEqual(seq.map((x) => x[0]).join(""), "mmmmaaannnnaoooo");
 });

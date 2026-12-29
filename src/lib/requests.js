@@ -102,7 +102,7 @@ export function requestStatus(team, r) {
         tone: "wait",
       };
   }
-  return { text: "ממתין לאישור אחראי", tone: "wait" };
+  return { text: "ממתין לאישור מנהל סידור", tone: "wait" };
 }
 
 function reportStatus(r) {

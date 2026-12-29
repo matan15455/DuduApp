@@ -47,8 +47,8 @@ export default function Employees() {
             </Row>
             <T muted>
               {[
-                e.role === "manager" ? "אחראי משמרות" : "עובד",
-                crewLabel(crewOf(team, e.id, today)) || "ללא צוות",
+                e.role === "manager" ? "מנהל סידור עבודה" : "עובד",
+                crewLabel(crewOf(team, e.id, today)) || "ללא משמרת",
                 e.active ? "" : "לא פעיל",
               ]
                 .filter(Boolean)

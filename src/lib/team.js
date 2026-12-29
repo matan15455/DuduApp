@@ -91,9 +91,9 @@ export const employeeName = (team, id) =>
 export const manualDay = (team, id, day) =>
   index(team).days.get(`${day}|${id}`) || null;
 
-/** A crew's display name: called "צוות" in the app ("משמרת 1" → "צוות 1"). */
+/** A crew's display name: called "משמרת" in the app ("צוות 1" → "משמרת 1"). */
 export const crewLabel = (crew) =>
-  crew ? crew.name.replace(/^משמרת(?=\s|$)/, "צוות") : "";
+  crew ? crew.name.replace(/^צוות(?=\s|$)/, "משמרת") : "";
 
 /** The crew an employee belongs to on a day, or null. */
 export function crewOf(team, id, day) {

@@ -485,7 +485,7 @@ test("managers add employees and move them between crews from a date", async () 
   ).id;
   let team = await snapshot();
   assert.ok(team.employees.some((e) => e.id === id));
-  const crew3 = team.crews.find((c) => c.name === "צוות 3").id;
+  const crew3 = team.crews.find((c) => c.name === "משמרת 3").id;
   // Beni moves to crew 3 from 2026-12-10.
   await rpc("select public.crew_member_set($1, $2, '2026-12-10')", [
     ids["בני"],

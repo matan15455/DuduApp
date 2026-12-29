@@ -23,8 +23,8 @@ const FALLBACK = {
   morning: ["06:00", "14:00"],
   afternoon: ["14:00", "22:00"],
   night: ["22:00", "06:00"],
-  morningAfternoon: ["06:00", "22:00"],
-  afternoonNight: ["14:00", "06:00"],
+  morningAfternoon: ["07:00", "19:00"],
+  afternoonNight: ["19:00", "07:00"],
   special: ["11:00", "19:00"],
 };
 

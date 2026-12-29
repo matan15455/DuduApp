@@ -77,7 +77,7 @@ export default function Requests() {
           ? respondSwap(w.request.id, accept)
           : respondOffer(w.offer.id, accept),
       );
-      notify(accept ? "תודה! נשלח לאחראים" : "התשובה נשלחה");
+      notify(accept ? "תודה! נשלח למנהלי הסידור" : "התשובה נשלחה");
     } catch (e) {
       Alert.alert("לא נשלח", e.message);
     } finally {

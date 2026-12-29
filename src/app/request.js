@@ -118,7 +118,7 @@ export default function Request() {
                 style={s.grow}
                 disabled={busy}
                 onPress={() =>
-                  act(() => respondSwap(r.id, true), "תודה! נשלח לאחראים")
+                  act(() => respondSwap(r.id, true), "תודה! נשלח למנהלי הסידור")
                 }
               />
               <Button
@@ -170,7 +170,7 @@ export default function Request() {
                   onPress={() =>
                     act(
                       () => respondOffer(myOffer.id, true),
-                      "תודה! האחראים עודכנו",
+                      "תודה! מנהלי הסידור עודכנו",
                     )
                   }
                 />
@@ -270,7 +270,7 @@ export default function Request() {
               if (!mine) return go();
               Alert.alert(
                 "לאשר בקשה של עצמך?",
-                "בדרך כלל האחראי השני מאשר. האישור יסומן ככזה והאחראי השני יקבל הודעה.",
+                "בדרך כלל מנהל הסידור השני מאשר. האישור יסומן ככזה והוא יקבל הודעה.",
                 [
                   { text: "ביטול", style: "cancel" },
                   { text: "אשר", onPress: go },
@@ -348,7 +348,7 @@ export default function Request() {
             title="בקש לבטל"
             disabled={busy}
             onPress={() =>
-              act(() => cancelRequest(r.id), "בקשת הביטול נשלחה לאחראים")
+              act(() => cancelRequest(r.id), "בקשת הביטול נשלחה למנהלי הסידור")
             }
           />
         )}

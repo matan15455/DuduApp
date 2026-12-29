@@ -52,7 +52,7 @@ export default function Who() {
       {roster?.map((e) => (
         <Button
           key={e.id}
-          title={`${e.name}${e.role === "manager" ? " · אחראי משמרות" : ""}`}
+          title={`${e.name}${e.role === "manager" ? " · מנהל סידור עבודה" : ""}`}
           selected={team?.me === e.id}
           disabled={!!busy}
           onPress={async () => {

@@ -95,7 +95,7 @@ test("status follows the request through backups and approval", () => {
   assert.equal(requestStatus(team, r).text, "ממתין לגיבויים (1/2)");
   assert.equal(canApprove(r), false);
   r.items[1].offers[0].status = "accepted";
-  assert.equal(requestStatus(team, r).text, "ממתין לאישור אחראי");
+  assert.equal(requestStatus(team, r).text, "ממתין לאישור מנהל סידור");
   assert.equal(canApprove(r), true);
   assert.equal(requestStatus(team, { ...r, status: "approved" }).text, "אושר");
   assert.equal(requestTitle(team, r), "היעדרות 6.12–8.12");
